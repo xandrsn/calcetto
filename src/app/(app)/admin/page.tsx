@@ -1,0 +1,112 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { api } from "@/lib/client/api";
+import { useStore } from "@/lib/client/store";
+import { fmtDay, fmtTime } from "@/lib/client/format";
+import { Button, Glass, Page, Pill, SectionTitle, Empty } from "@/components/ui";
+
+type Md = { number: number; cardsOpenAt: string | null; lockAt: string | null; lockedAt: string | null; resolvedAt: string | null; closedAt: string | null; manualWindow: boolean };
+type U = { id: string; email: string; username: string | null; isAdmin: boolean; signingCards: number; lastSeenAt: string | null };
+type Fx = { id: string; matchday: number; homeId: string; awayId: string; kickoff: string | null; status: string; homeScore: number | null; awayScore: number | null; pinned: boolean };
+
+export default function Admin() {
+  const { state, teams, toast, refresh } = useStore();
+  const [data, setData] = useState<{ matchdays: Md[]; users: U[] } | null>(null);
+  const [md, setMd] = useState<number | null>(null);
+  const [fx, setFx] = useState<Fx[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  const load = () => api<{ matchdays: Md[]; users: U[] }>("/api/admin").then(setData).catch(() => {});
+  useEffect(() => { load(); }, []);
+  const cur = md ?? state?.editable?.number ?? null;
+  useEffect(() => {
+    if (cur) api<{ fixtures: Fx[] }>(`/api/fixtures?md=${cur}`).then((r) => setFx(r.fixtures.sort((a, b) => (a.kickoff ?? "9").localeCompare(b.kickoff ?? "9"))));
+  }, [cur]);
+
+  if (!state?.me?.isAdmin) return <Empty title="Solo admin" />;
+
+  async function act(body: object, msg = "Hecho") {
+    setBusy(true);
+    try {
+      const r = await api("/api/admin", { body });
+      toast(msg);
+      await Promise.all([load(), refresh()]);
+      if (cur) api<{ fixtures: Fx[] }>(`/api/fixtures?md=${cur}`).then((x) => setFx(x.fixtures));
+      return r;
+    } catch (e) {
+      toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Page className="flex flex-col gap-5">
+      <h1 className="font-display text-[44px] leading-[0.9] font-semibold uppercase">Admin</h1>
+      <Glass className="p-5 flex flex-wrap gap-2 items-center">
+        <span className="flex-1 text-sm text-muted min-w-[200px]">El cron sincroniza calendario, resultados y puntos cada 15 min. Puedes forzarlo:</span>
+        <Button size="sm" loading={busy} onClick={() => act({ action: "tick" }, "Sincronizado")}>Sincronizar ahora</Button>
+        <Button size="sm" variant="ghost" loading={busy} onClick={() => act({ action: "tick", full: true }, "Sincronización completa hecha")}>Sincronización completa</Button>
+      </Glass>
+
+      <section>
+        <SectionTitle>Jornadas</SectionTitle>
+        <div className="-mx-4 px-4 flex gap-2 overflow-x-auto no-scrollbar pb-1">
+          {data?.matchdays.map((m) => (
+            <button key={m.number} onClick={() => setMd(m.number)} className={`shrink-0 h-10 px-3 rounded-xl text-sm font-semibold ${cur === m.number ? "bg-accent text-accent-ink" : m.closedAt ? "bg-white/[0.04] text-faint" : "glass"}`}>J{m.number}</button>
+          ))}
+        </div>
+        {cur && (() => {
+          const m = data?.matchdays.find((x) => x.number === cur);
+          return m && (
+            <p className="mt-2 text-sm text-muted">
+              Cartas: {fmtDay(m.cardsOpenAt)} {fmtTime(m.cardsOpenAt)} · Cierre: {fmtDay(m.lockAt)} {fmtTime(m.lockAt)} · {m.closedAt ? "Cerrada" : m.resolvedAt ? "Resuelta (pendientes)" : m.lockedAt ? "En juego" : "Abierta"}{m.manualWindow ? " · horario manual" : ""}
+            </p>
+          );
+        })()}
+      </section>
+
+      <Glass className="p-2">
+        {fx.map((f) => (
+          <div key={f.id} className="flex flex-wrap items-center gap-2 p-2.5 border-b border-line last:border-0 text-sm">
+            <span className="flex-1 min-w-[180px]">{teams.get(f.homeId)?.short} – {teams.get(f.awayId)?.short} {f.homeScore != null && <b className="ml-1">{f.homeScore}-{f.awayScore}</b>}</span>
+            <span className="text-muted">{f.kickoff ? `${fmtDay(f.kickoff)} ${fmtTime(f.kickoff)}` : "sin fecha"}</span>
+            <Pill tone={f.status === "postponed" ? "bad" : f.status === "finished" ? "good" : "neutral"}>{f.status}</Pill>
+            {f.pinned && <Pill tone="gold">fijado</Pill>}
+            <Button size="sm" variant="quiet" onClick={() => { const v = prompt("Mover a la jornada:", String(f.matchday)); if (v) act({ action: "fixture", id: f.id, matchday: Number(v) }); }}>Jornada</Button>
+            <Button size="sm" variant="quiet" onClick={() => act({ action: "fixture", id: f.id, status: f.status === "postponed" ? "scheduled" : "postponed" })}>{f.status === "postponed" ? "Reactivar" : "Aplazar"}</Button>
+            {f.pinned && <Button size="sm" variant="quiet" onClick={() => act({ action: "fixture", id: f.id, pinned: false })}>Soltar</Button>}
+          </div>
+        ))}
+      </Glass>
+
+      <section>
+        <SectionTitle>Apuestas pendientes</SectionTitle>
+        <Glass className="p-2">
+          {state.bets.filter((b) => !b.resolvedAt).map((b) => (
+            <div key={b.id} className="flex flex-wrap items-center gap-2 p-2.5 border-b border-line last:border-0 text-sm">
+              <span className="flex-1 min-w-[200px]">{teams.get(state.fixtures.find((f) => f.id === b.fixtureId)?.homeId ?? "")?.short}: {b.question}</span>
+              {b.options.map((o) => <Button key={o} size="sm" variant={b.answer === o ? "primary" : "ghost"} onClick={() => act({ action: "betAnswer", betId: b.id, answer: o })}>{o}</Button>)}
+              <Button size="sm" variant="quiet" onClick={() => act({ action: "betAnswer", betId: b.id, answer: null, void: true })}>Anular</Button>
+            </div>
+          ))}
+          <p className="p-2.5 text-xs text-muted">Las apuestas automáticas se resuelven solas con el resultado. Solo hace falta contestar las personalizadas.</p>
+        </Glass>
+      </section>
+
+      <section>
+        <SectionTitle>Mánagers</SectionTitle>
+        <Glass className="p-2">
+          {data?.users.map((u) => (
+            <div key={u.id} className="flex items-center gap-2 p-2.5 border-b border-line last:border-0 text-sm">
+              <span className="flex-1 min-w-0 truncate">{u.username ?? "—"} <span className="text-muted">· {u.email}</span></span>
+              <span className="text-muted tabular">{u.signingCards} fichajes</span>
+              <Button size="sm" variant="quiet" onClick={() => act({ action: "signingCards", userId: u.id, delta: 1 })}>+1</Button>
+            </div>
+          ))}
+        </Glass>
+      </section>
+    </Page>
+  );
+}

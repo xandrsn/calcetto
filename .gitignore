@@ -1,52 +1,49 @@
-# Secrets — injected via --dart-define-from-file, never committed
-env.json
-*.local.json
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
-# Stray local brief dump (kept on disk, not part of the repo)
-*addendum_dump.txt
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
 
-# Miscellaneous
-*.class
-*.log
-*.pyc
-*.swp
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
 .DS_Store
-.atom/
-.build/
-.buildlog/
-.history
-.svn/
-.swiftpm/
-migrate_working_dir/
+*.pem
 
-# IntelliJ related
-*.iml
-*.ipr
-*.iws
-.idea/
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
 
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
+# env files (can opt-in for committing if needed)
+.env*
 
-# Flutter/Dart/Pub related
-**/doc/api/
-**/ios/Flutter/.last_build_id
-.dart_tool/
-.flutter-plugins-dependencies
-.pub-cache/
-.pub/
-/build/
-/coverage/
+# vercel
+.vercel
 
-# Symbolication related
-app.*.symbols
+# typescript
+*.tsbuildinfo
+next-env.d.ts
 
-# Obfuscation related
-app.*.map.json
+# local
+.data/
+.env*.local
 
-# Android Studio will place build artifacts here
-/android/app/debug
-/android/app/profile
-/android/app/release
+# scratch
+.shots/
+*.log

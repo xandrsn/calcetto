@@ -1,0 +1,17 @@
+const P = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+type I = { className?: string };
+export const IconHome = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><path d="M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z" /></svg>);
+export const IconPitch = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M4 12h16" /><circle cx="12" cy="12" r="2.6" /><path d="M9 3v3h6V3M9 21v-3h6v3" /></svg>);
+export const IconCalendar = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><rect x="3.5" y="5" width="17" height="15" rx="2.5" /><path d="M3.5 10h17M8 3v4M16 3v4" /><path d="M8 14h3M13 14h3M8 17h3" /></svg>);
+export const IconCards = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><rect x="7" y="3.5" width="12" height="16" rx="2.2" transform="rotate(8 13 11.5)" /><rect x="4.5" y="5" width="12" height="16" rx="2.2" transform="rotate(-6 10.5 13)" /></svg>);
+export const IconTrophy = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4" /></svg>);
+export const IconChat = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><path d="M5 18.5V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H8.5z" /></svg>);
+export const IconSettings = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><circle cx="12" cy="12" r="3" /><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3 1a7 7 0 0 0-2-1.2L14.3 3h-4l-.4 2.6a7 7 0 0 0-2 1.2l-2.3-1-2 3.4 2 1.5a7 7 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 2 1.2l.4 2.6h4l.4-2.6a7 7 0 0 0 2-1.2l2.3 1 2-3.4-2-1.5c.1-.4.1-.8.1-1.2z" /></svg>);
+export const IconShield = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" /></svg>);
+export const IconSwap = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><path d="M7 7h11l-3-3M17 17H6l3 3" /></svg>);
+export const IconLock = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><rect x="5" y="10.5" width="14" height="10" rx="2" /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" /></svg>);
+export const IconSearch = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4 4" /></svg>);
+export const IconChevron = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><path d="M9 6l6 6-6 6" /></svg>);
+export const IconSend = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><path d="M5 12l14-7-5 15-2.5-6z" /></svg>);
+export const IconStar = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} fill="currentColor"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" /></svg>);
+export const IconAdmin = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><path d="M4 6h16M4 12h10M4 18h7" /><circle cx="18" cy="15" r="3" /></svg>);
