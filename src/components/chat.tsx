@@ -63,12 +63,12 @@ export function ChatPanel({ full }: { full?: boolean }) {
   }
 
   const highlight = (t: string) =>
-    t.split(/(@[\p{L}\p{N}_.-]{2,20})/gu).map((part, i) => (part.startsWith("@") ? <span key={i} className="text-accent font-medium">{part}</span> : part));
+    t.split(/(@[\p{L}\p{N}_.-]{2,20})/gu).map((part, i) => (part.startsWith("@") ? <span key={i} className="text-gold font-medium">{part}</span> : part));
 
   return (
     <div className={clsx("flex flex-col min-h-0", full ? "h-[calc(100dvh-220px)]" : "h-full")}>
-      <div className="flex items-center justify-between gap-2 p-3 pb-2">
-        <h2 className="font-display text-xl uppercase font-semibold pl-1">La peña</h2>
+      <div className="flex items-center justify-between gap-2 px-4 pt-5 pb-2">
+        <h2 className="font-display text-xl font-semibold pl-1">La peña</h2>
         <Segmented layoutId={full ? "chat-tab-m" : "chat-tab"} value={tab} onChange={setTab} options={[{ value: "chat", label: "Chat" }, { value: "feed", label: "Actividad" }]} />
       </div>
       <div className="flex-1 overflow-y-auto no-scrollbar px-3">

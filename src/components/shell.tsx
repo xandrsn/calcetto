@@ -19,30 +19,54 @@ const NAV = [
 
 const active = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
+/** The centre circle and spot, drawn in chalk: the app's mark. */
+export function Mark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" className={clsx("size-7", className)} aria-hidden>
+      <circle cx="16" cy="16" r="11.5" fill="none" stroke="currentColor" strokeWidth="2.2" />
+      <path d="M16 2v28" stroke="currentColor" strokeWidth="2.2" />
+      <circle cx="16" cy="16" r="2.6" fill="var(--color-gold)" />
+    </svg>
+  );
+}
+
+export function Wordmark({ className }: { className?: string }) {
+  return (
+    <span className={clsx("inline-flex items-center gap-2", className)}>
+      <Mark />
+      <span className="font-display text-[22px] font-bold leading-none">calcetto</span>
+    </span>
+  );
+}
+
+/** Where the matchday stands, in one line. Colour = phase. */
 export function PhaseChip({ className }: { className?: string }) {
   const { state } = useStore();
   if (!state) return null;
   const e = state.editable;
   const l = state.live;
-  let label: React.ReactNode = "Temporada en pausa";
-  let tone = "bg-white/8 text-muted";
+  let what: React.ReactNode = "Sin jornada programada";
+  let when: React.ReactNode = null;
+  let dot = "bg-faint";
   if (e?.phase === "cards" && e.lockAt) {
-    label = <>J{e.number} · cartas · cierra en <Countdown to={e.lockAt} /></>;
-    tone = "bg-info/15 text-info";
+    what = "cartas abiertas";
+    when = <>cierran en <Countdown to={e.lockAt} /></>;
+    dot = "bg-info";
   } else if (e?.canEditTeam && e.cardsOpenAt) {
-    label = <>J{e.number} · prepara tu equipo · <Countdown to={e.cardsOpenAt} /></>;
-    tone = "bg-accent/15 text-accent";
+    what = "alineaciones abiertas";
+    when = <>cierran en <Countdown to={e.cardsOpenAt} /></>;
+    dot = "bg-gold";
   } else if (l) {
-    label = <>J{l.number} · en juego</>;
-    tone = "bg-good/15 text-good";
+    what = "en juego";
+    dot = "bg-good";
   }
+  const n = e?.number ?? l?.number;
   return (
-    <span className={clsx("inline-flex items-center gap-2 h-8 px-3 rounded-full text-xs font-semibold", tone, className)}>
-      <span className="relative flex size-2">
-        <span className="absolute inset-0 rounded-full bg-current opacity-60 animate-ping" />
-        <span className="relative size-2 rounded-full bg-current" />
-      </span>
-      {label}
+    <span className={clsx("inline-flex items-center gap-2 text-[13px] leading-none", className)}>
+      <span className={clsx("size-2 rounded-full", dot)} />
+      {n && <span className="font-semibold">Jornada {n}</span>}
+      <span className="text-muted">{what}</span>
+      {when && <span className="text-muted tabular hidden min-[380px]:inline">{when}</span>}
     </span>
   );
 }
@@ -67,74 +91,68 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const { state } = useStore();
   const me = state?.me;
+  const nav = [...NAV, ...(me?.isAdmin ? [{ href: "/admin", label: "Admin", icon: IconAdmin }] : [])];
   return (
     <div className="min-h-dvh">
       <Toasts />
-      {/* Desktop sidebar */}
-      <aside className="hidden lg:flex fixed inset-y-0 left-0 w-[244px] flex-col p-4">
-        <div className="glass rounded-[26px] flex-1 flex flex-col p-3">
-          <Link href="/" className="flex items-center gap-2.5 px-3 pt-3 pb-6">
-            <span className="size-7 rounded-full bg-accent grid place-items-center text-accent-ink font-display font-bold">C</span>
-            <span className="font-display text-2xl font-semibold uppercase tracking-tight">Calcetto</span>
-          </Link>
-          <nav className="flex flex-col gap-1">
-            {[...NAV, ...(me?.isAdmin ? [{ href: "/admin", label: "Admin", icon: IconAdmin }] : [])].map((n) => {
-              const on = active(path, n.href);
-              return (
-                <Link key={n.href} href={n.href} className={clsx("relative flex items-center gap-3 h-11 px-3 rounded-2xl text-[15px] font-medium transition-colors", on ? "text-fg" : "text-muted hover:text-fg")}>
-                  {on && <motion.span layoutId="side-nav" transition={spring} className="absolute inset-0 rounded-2xl bg-white/[0.08] shadow-[inset_0_1px_0_rgb(255_255_255/0.06)]" />}
-                  <n.icon className="relative size-5" />
-                  <span className="relative">{n.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-          <div className="mt-auto">
-            <Link href="/ajustes" className="flex items-center gap-3 p-3 rounded-2xl hover:bg-white/5">
-              <span className="size-9 rounded-full bg-white/10 grid place-items-center font-display text-lg">{me?.username?.[0]?.toUpperCase() ?? "·"}</span>
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold truncate">{me?.username ?? ""}</span>
-                <span className="block text-xs text-muted">Ajustes y avisos</span>
-              </span>
-            </Link>
-          </div>
-        </div>
+      {/* Desktop sidebar: a quiet column, not a floating card. */}
+      <aside className="hidden lg:flex fixed inset-y-0 left-0 w-[232px] flex-col px-5 py-7 border-r border-line">
+        <Link href="/" className="px-2"><Wordmark /></Link>
+        <nav className="mt-10 flex flex-col gap-0.5">
+          {nav.map((n) => {
+            const on = active(path, n.href);
+            return (
+              <Link key={n.href} href={n.href} className={clsx("relative flex items-center gap-3 h-10 pl-4 pr-2 text-[15px] transition-colors duration-200", on ? "text-fg font-semibold" : "text-muted hover:text-fg")}>
+                {on && <motion.span layoutId="side-nav" transition={spring} className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-accent" />}
+                <n.icon className="size-[18px]" />
+                {n.label}
+              </Link>
+            );
+          })}
+        </nav>
+        <Link href="/ajustes" className={clsx("mt-auto flex items-center gap-3 px-2 py-2 rounded-xl transition-colors", path === "/ajustes" ? "bg-white/[0.07]" : "hover:bg-white/[0.05]")}>
+          <span className="size-9 rounded-full bg-gold text-ink grid place-items-center font-display text-lg font-bold">{me?.username?.[0]?.toUpperCase() ?? ""}</span>
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold truncate">{me?.username ?? ""}</span>
+            <span className="block text-xs text-muted">Ajustes y avisos</span>
+          </span>
+        </Link>
       </aside>
 
       {/* Mobile top bar */}
-      <header className="lg:hidden sticky top-0 z-30 px-4 pt-[max(10px,env(safe-area-inset-top))] pb-2">
+      <header className="lg:hidden sticky top-0 z-30 px-4 pt-[max(12px,env(safe-area-inset-top))] pb-3 bg-gradient-to-b from-[#12301f] via-[#12301f]/85 to-transparent">
         <div className="flex items-center justify-between gap-2">
-          <Link href="/" className="font-display text-2xl font-semibold uppercase tracking-tight">Calcetto</Link>
-          <div className="flex items-center gap-1.5">
-            <Link href="/chat" aria-label="Chat" className={clsx("size-10 grid place-items-center rounded-full glass", path === "/chat" && "text-accent")}><IconChat className="size-5" /></Link>
-            <Link href="/ajustes" aria-label="Ajustes" className="size-10 grid place-items-center rounded-full glass"><IconSettings className="size-5" /></Link>
+          <Link href="/"><Wordmark /></Link>
+          <div className="flex items-center">
+            <Link href="/chat" aria-label="Chat" className={clsx("size-10 grid place-items-center rounded-full transition-colors", path === "/chat" ? "text-fg bg-white/[0.08]" : "text-muted hover:text-fg")}><IconChat className="size-[22px]" /></Link>
+            <Link href="/ajustes" aria-label="Ajustes" className={clsx("size-10 grid place-items-center rounded-full transition-colors", path === "/ajustes" ? "text-fg bg-white/[0.08]" : "text-muted hover:text-fg")}><IconSettings className="size-[22px]" /></Link>
           </div>
         </div>
-        <PhaseChip className="mt-2" />
+        <PhaseChip className="mt-3" />
       </header>
 
-      <div className="lg:pl-[244px] xl:pr-[360px]">
-        <main className="mx-auto max-w-[880px] px-4 sm:px-6 lg:px-8 pt-2 lg:pt-8 pb-32 lg:pb-16">
-          <div className="hidden lg:flex mb-6"><PhaseChip /></div>
+      <div className="lg:pl-[232px] xl:pr-[340px]">
+        <main className="mx-auto max-w-[820px] px-4 sm:px-6 lg:px-10 pt-3 lg:pt-9 pb-32 lg:pb-16">
+          <div className="hidden lg:flex mb-8"><PhaseChip /></div>
           {children}
         </main>
       </div>
 
       {/* Desktop chat rail */}
-      <aside className="hidden xl:flex fixed inset-y-0 right-0 w-[360px] p-4">
-        <div className="glass rounded-[26px] flex-1 flex flex-col overflow-hidden"><ChatPanel /></div>
+      <aside className="hidden xl:flex fixed inset-y-0 right-0 w-[340px] flex-col border-l border-line bg-black/10">
+        <ChatPanel />
       </aside>
 
       {/* Mobile tab bar */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-[max(10px,env(safe-area-inset-bottom))]">
-        <div className="glass-strong rounded-[26px] grid grid-cols-5 p-1.5">
+        <div className="glass-strong rounded-[22px] grid grid-cols-5 px-1">
           {NAV.map((n) => {
             const on = active(path, n.href);
             return (
-              <Link key={n.href} href={n.href} className={clsx("relative flex flex-col items-center justify-center gap-0.5 h-14 rounded-[20px] text-[10.5px] font-semibold transition-colors", on ? "text-accent-ink" : "text-muted")}>
-                {on && <motion.span layoutId="tab-nav" transition={spring} className="absolute inset-0 rounded-[20px] bg-accent" />}
-                <n.icon className="relative size-[22px]" />
-                <span className="relative">{n.label}</span>
+              <Link key={n.href} href={n.href} className={clsx("relative flex flex-col items-center justify-center gap-1 h-[60px] text-[11px] transition-colors duration-200", on ? "text-fg font-semibold" : "text-faint")}>
+                {on && <motion.span layoutId="tab-nav" transition={spring} className="absolute top-0 h-[3px] w-8 rounded-b-full bg-accent" />}
+                <motion.span animate={{ y: on ? -1 : 0 }} transition={spring}><n.icon className="size-[22px]" /></motion.span>
+                {n.label}
               </Link>
             );
           })}

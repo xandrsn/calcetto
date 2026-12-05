@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/client/api";
-import { Button, Glass, soft } from "@/components/ui";
+import { Button, soft } from "@/components/ui";
 import { Wordmark } from "../logo";
 
 function EntrarInner() {
@@ -55,20 +55,20 @@ function EntrarInner() {
 
   return (
     <div>
-      <Wordmark className="mb-8 justify-center" />
-      <Glass className="glass-strong p-6 sm:p-7 overflow-hidden">
+      <Wordmark className="mb-12" />
+      <div className="overflow-hidden">
         <AnimatePresence mode="wait" initial={false}>
           {step === "email" ? (
             <motion.form key="email" onSubmit={send} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={soft}>
-              <h1 className="font-display text-[34px] leading-[0.95] font-semibold uppercase">Tu fantasy de LaLiga</h1>
-              <p className="mt-2 text-sm text-muted">Entra con tu email. Te mandamos un código, sin contraseñas.</p>
-              <label className="block mt-6 text-xs font-medium uppercase tracking-wider text-muted" htmlFor="email">Email</label>
-              <input id="email" type="email" inputMode="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="tu@email.com" className="mt-2 w-full h-12 rounded-2xl bg-white/[0.06] border border-white/10 px-4 text-[16px] outline-none focus:border-accent/60 focus:bg-white/[0.08] transition" />
+              <h1 className="font-display text-[34px] leading-[1.02] font-semibold">Entra en la peña</h1>
+              <p className="mt-2 text-sm text-muted">Te mandamos un código de 6 cifras a tu email. No hay contraseñas.</p>
+              <label className="block mt-8 text-sm font-medium text-muted" htmlFor="email">Tu email</label>
+              <input id="email" type="email" inputMode="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="tu@email.com" className="mt-2 w-full h-12 rounded-xl bg-black/20 ring-1 ring-inset ring-white/10 px-4 text-[16px] outline-none placeholder:text-faint focus:ring-2 focus:ring-accent/70 transition" />
               <AnimatePresence>
                 {needInvite && (
                   <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
-                    <label className="block mt-4 text-xs font-medium uppercase tracking-wider text-muted" htmlFor="invite">Código de invitación</label>
-                    <input id="invite" value={invite} onChange={(e) => setInvite(e.target.value)} placeholder="Te lo pasa quien organiza la liga" className="mt-2 w-full h-12 rounded-2xl bg-white/[0.06] border border-white/10 px-4 text-[16px] outline-none focus:border-accent/60" />
+                    <label className="block mt-4 text-sm font-medium text-muted" htmlFor="invite">Código de invitación</label>
+                    <input id="invite" value={invite} onChange={(e) => setInvite(e.target.value)} placeholder="Te lo pasa quien organiza la liga" className="mt-2 w-full h-12 rounded-xl bg-black/20 ring-1 ring-inset ring-white/10 px-4 text-[16px] outline-none placeholder:text-faint focus:ring-2 focus:ring-accent/70 transition" />
                   </motion.div>
                 )}
               </AnimatePresence>
@@ -77,7 +77,7 @@ function EntrarInner() {
             </motion.form>
           ) : (
             <motion.div key="code" initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 16 }} transition={soft}>
-              <h1 className="font-display text-[34px] leading-[0.95] font-semibold uppercase">Revisa tu correo</h1>
+              <h1 className="font-display text-[34px] leading-[1.02] font-semibold">Revisa tu correo</h1>
               <p className="mt-2 text-sm text-muted">
                 Hemos enviado un código a <span className="text-fg">{email}</span>. También puedes tocar el enlace del email.
               </p>
@@ -99,7 +99,7 @@ function EntrarInner() {
                 />
                 <div className="grid grid-cols-6 gap-2">
                   {Array.from({ length: 6 }).map((_, i) => (
-                    <div key={i} className={`h-14 rounded-2xl grid place-items-center font-display text-3xl font-semibold border transition ${i === code.length && !busy ? "border-accent/70 bg-white/[0.08]" : "border-white/10 bg-white/[0.05]"}`}>
+                    <div key={i} className={`h-14 rounded-xl grid place-items-center font-display text-3xl font-semibold transition duration-200 ${i === code.length && !busy ? "ring-2 ring-accent/80 bg-black/25" : "ring-1 ring-inset ring-white/10 bg-black/20"}`}>
                       <AnimatePresence>
                         {code[i] && (
                           <motion.span initial={{ y: 8, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ opacity: 0 }}>
@@ -119,8 +119,8 @@ function EntrarInner() {
             </motion.div>
           )}
         </AnimatePresence>
-      </Glass>
-      <p className="mt-6 text-center text-xs text-faint">Liga privada entre amigos · Temporada 2026-27</p>
+      </div>
+      <p className="mt-10 text-xs text-faint">Temporada 2026-27 de LaLiga</p>
     </div>
   );
 }

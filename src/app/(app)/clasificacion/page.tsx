@@ -6,7 +6,7 @@ import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client/api";
 import { useStore } from "@/lib/client/store";
-import { fmtPts } from "@/lib/client/format";
+import { fmtPts, signed } from "@/lib/client/format";
 import { Glass, Page, Segmented, Skeleton, spring } from "@/components/ui";
 import { Crest } from "@/components/player";
 
@@ -26,11 +26,12 @@ export default function Clasificacion() {
   return (
     <Page className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-display text-[44px] leading-[0.9] font-semibold uppercase">Clasificación</h1>
+        <h1 className="font-display text-[36px] sm:text-[42px] leading-[1.02] font-semibold">Clasificación</h1>
         <Segmented layoutId="clas-tab" value={tab} onChange={setTab} options={[{ value: "pena", label: "La peña" }, { value: "liga", label: "LaLiga" }]} />
       </div>
       {!data ? <Skeleton className="h-[60dvh]" /> : tab === "pena" ? (
-        <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-3">
+          <Glass className="px-4 sm:px-5 py-1">
           {data.table.map((r, i) => {
             const mine = r.userId === state?.me?.id;
             const md = data.perMd.filter((m) => m.userId === r.userId);
@@ -38,27 +39,31 @@ export default function Clasificacion() {
             const sum = (k: keyof MdScore) => md.reduce((s, m) => s + (m[k] as number), 0);
             const max = Math.max(1, data.table[0]?.total ?? 1);
             return (
-              <motion.div key={r.userId} layout initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { delay: i * 0.04 } }} transition={spring}>
-                <Link href={`/rival/${r.userId}`}>
-                  <Glass className={clsx("p-4 hover:bg-white/[0.06] transition-colors", mine && "ring-1 ring-accent/40")}>
-                    <div className="flex items-center gap-3">
-                      <span className={clsx("w-8 font-display text-3xl font-semibold tabular", i === 0 ? "text-gold" : "text-muted")}>{i + 1}</span>
-                      <span className="flex-1 min-w-0">
-                        <span className="block font-semibold truncate">{r.username}{mine && <span className="text-accent"> · tú</span>}</span>
-                        <span className="block text-xs text-muted mt-0.5">{last ? `J${lastMd}: ${fmtPts(last.total)}` : "Sin jornadas"}{r.season ? ` · temporada +${fmtPts(r.season)}` : ""}</span>
+              <motion.div key={r.userId} layout transition={spring} className="border-t border-line first:border-0">
+                <Link href={`/rival/${r.userId}`} className="group block py-3.5">
+                  <div className="flex items-center gap-4">
+                    <span className={clsx("w-6 text-right text-lg font-semibold tabular", i === 0 ? "text-gold" : "text-faint")}>{i + 1}</span>
+                    <span className="flex-1 min-w-0">
+                      <span className="flex items-baseline gap-2">
+                        <span className={clsx("truncate", mine ? "font-semibold" : "font-medium")}>{r.username}</span>
+                        {mine && <span className="text-xs text-muted">tú</span>}
                       </span>
-                      <span className="font-display text-3xl font-semibold tabular">{fmtPts(r.total)}</span>
-                    </div>
-                    <div className="mt-3 h-1.5 rounded-full bg-white/[0.06] overflow-hidden flex">
-                      {(["squad", "quiniela", "bets", "cards"] as const).map((k, j) => (
-                        <motion.span key={k} initial={{ width: 0 }} animate={{ width: `${Math.max(0, (sum(k) / max) * 100)}%` }} transition={{ ...spring, delay: 0.1 + j * 0.05 }} className={["bg-accent", "bg-info", "bg-gold", "bg-good"][j]} />
-                      ))}
-                    </div>
-                  </Glass>
+                      <span className="block text-xs text-muted mt-0.5">
+                        {last ? <>Jornada {lastMd}: <span className={clsx("tabular", last.total >= 0 ? "text-good" : "text-bad")}>{signed(last.total)}</span></> : "Aún sin jornadas"}
+                      </span>
+                    </span>
+                    <span className="font-display text-2xl font-semibold tabular">{fmtPts(r.total)}</span>
+                  </div>
+                  <div className="mt-2.5 ml-10 h-1 rounded-full bg-white/[0.06] overflow-hidden flex">
+                    {(["squad", "quiniela", "bets", "cards"] as const).map((k, j) => (
+                      <motion.span key={k} initial={false} animate={{ width: `${Math.max(0, (sum(k) / max) * 100)}%` }} transition={spring} className={["bg-accent", "bg-info", "bg-gold", "bg-good"][j]} />
+                    ))}
+                  </div>
                 </Link>
               </motion.div>
             );
           })}
+          </Glass>
           <div className="flex flex-wrap gap-4 text-xs text-muted px-1 mt-1">
             {[["bg-accent", "Equipo"], ["bg-info", "Quiniela"], ["bg-gold", "Apuestas"], ["bg-good", "Cartas"]].map(([c, l]) => (
               <span key={l} className="flex items-center gap-1.5"><span className={clsx("size-2 rounded-full", c)} />{l}</span>
@@ -69,7 +74,7 @@ export default function Clasificacion() {
         <Glass className="p-2 sm:p-3 overflow-x-auto">
           <table className="w-full text-sm tabular">
             <thead>
-              <tr className="text-[11px] uppercase tracking-wider text-muted">
+              <tr className="text-[11px] text-muted">
                 <th className="text-left font-medium p-2" colSpan={2}>Equipo</th>
                 <th className="font-medium p-2">PJ</th><th className="font-medium p-2 hidden sm:table-cell">G</th><th className="font-medium p-2 hidden sm:table-cell">E</th><th className="font-medium p-2 hidden sm:table-cell">P</th>
                 <th className="font-medium p-2">DG</th><th className="font-medium p-2 hidden md:table-cell">Forma</th><th className="font-medium p-2 text-right">Pts</th>

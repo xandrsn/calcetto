@@ -43,7 +43,7 @@ export default function Admin() {
 
   return (
     <Page className="flex flex-col gap-5">
-      <h1 className="font-display text-[44px] leading-[0.9] font-semibold uppercase">Admin</h1>
+      <h1 className="font-display text-[36px] sm:text-[42px] leading-[1.02] font-semibold">Admin</h1>
       <Glass className="p-5 flex flex-wrap gap-2 items-center">
         <span className="flex-1 text-sm text-muted min-w-[200px]">El cron sincroniza calendario, resultados y puntos cada 15 min. Puedes forzarlo:</span>
         <Button size="sm" loading={busy} onClick={() => act({ action: "tick" }, "Sincronizado")}>Sincronizar ahora</Button>

@@ -21,3 +21,12 @@ export function countdown(to: string | Date, now: number) {
 
 export const initials = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+
+/** Countdown for prose: "2 días y 4 h", "1 h 58 min", "12 min". */
+export function countdownWords(to: string | Date, now: number) {
+  const s = Math.max(0, Math.floor((new Date(to).getTime() - now) / 1000));
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d} ${d === 1 ? "día" : "días"}${h ? ` y ${h} h` : ""}`;
+  if (h > 0) return `${h} h ${m} min`;
+  return m > 0 ? `${m} min` : "nada";
+}

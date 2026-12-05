@@ -36,8 +36,8 @@ export default function Rival({ params }: { params: Promise<{ id: string }> }) {
   return (
     <Page className="flex flex-col gap-5">
       <div>
-        <p className="text-xs uppercase tracking-[0.18em] text-muted">{r.liveLineup ? `Alineación J${r.live}` : "Plantilla actual"}</p>
-        <h1 className="font-display text-[44px] leading-[0.9] font-semibold uppercase mt-1">{r.user.username}</h1>
+        <p className="text-sm text-muted">{r.liveLineup ? `Alineación J${r.live}` : "Plantilla actual"}</p>
+        <h1 className="font-display text-[36px] sm:text-[42px] leading-[1.02] font-semibold mt-1">{r.user.username}</h1>
       </div>
       {starters.length ? <Pitch rows={rows} layoutPrefix="rv" /> : <Glass className="p-6 text-muted">Aún no ha elegido plantilla.</Glass>}
       {bench.length > 0 && <p className="text-sm text-muted -mt-2">Banquillo: {bench.map((b) => b.shortName).join(" · ")}</p>}

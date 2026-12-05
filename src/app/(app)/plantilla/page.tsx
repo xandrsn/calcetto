@@ -68,8 +68,8 @@ function Draft() {
   return (
     <Page className="flex flex-col gap-4">
       <div>
-        <p className="text-xs uppercase tracking-[0.18em] text-muted">Paso {step === "pick" ? 1 : 2} de 2</p>
-        <h1 className="font-display text-[44px] leading-[0.9] font-semibold uppercase mt-1">{step === "pick" ? "Arma tu plantilla" : "Elige formación"}</h1>
+        <p className="text-sm text-muted">Paso {step === "pick" ? 1 : 2} de 2</p>
+        <h1 className="font-display text-[36px] sm:text-[42px] leading-[1.02] font-semibold mt-1">{step === "pick" ? "Arma tu plantilla" : "Elige formación"}</h1>
         <p className="text-sm text-muted mt-2 max-w-lg">
           {step === "pick"
             ? "16 jugadores: 2 porteros, 5 defensas, 5 medios y 4 delanteros. No hay presupuesto: cuanta menos gente tenga a un jugador, más puntos te llevas de él."
@@ -82,9 +82,9 @@ function Draft() {
           <motion.div key="pick" initial={{ opacity: 0, x: -12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 }} className="flex flex-col gap-4">
             <div className="grid grid-cols-4 gap-2">
               {POSITIONS.map((p) => (
-                <button key={p} onClick={() => setPos(p)} className={clsx("relative h-[62px] rounded-2xl text-left px-3 transition-colors", p === pos ? "text-accent-ink" : "glass text-fg")}>
-                  {p === pos && <motion.span layoutId="draft-pos" transition={spring} className="absolute inset-0 rounded-2xl bg-accent" />}
-                  <span className="relative block text-[11px] font-semibold uppercase tracking-wider opacity-75">{{ GK: "Porteros", DEF: "Defensas", MID: "Medios", FWD: "Delant." }[p]}</span>
+                <button key={p} onClick={() => setPos(p)} className={clsx("relative h-[58px] rounded-[14px] text-left px-3 transition-colors duration-200", p === pos ? "text-accent-ink" : "bg-black/15 ring-1 ring-inset ring-white/[0.07] text-fg")}>
+                  {p === pos && <motion.span layoutId="draft-pos" transition={spring} className="absolute inset-0 rounded-[14px] bg-accent" />}
+                  <span className="relative block text-[11px] font-semibold opacity-75">{{ GK: "Porteros", DEF: "Defensas", MID: "Medios", FWD: "Delant." }[p]}</span>
                   <span className="relative block font-display text-2xl font-semibold tabular leading-tight">{count(p)}/{SQUAD_SHAPE[p]}</span>
                 </button>
               ))}
@@ -109,12 +109,12 @@ function Draft() {
 
       {/* Sticky action bar */}
       <div className="sticky bottom-[96px] lg:bottom-4 z-20">
-        <Glass className="glass-strong p-2.5 pl-4 flex items-center gap-3">
+        <div className="glass-strong rounded-[20px] p-2.5 pl-4 flex items-center gap-3">
           <div className="flex -space-x-2 flex-1 min-w-0 overflow-hidden">
             <AnimatePresence initial={false}>
               {picked.slice(-8).map((id) => (
                 <motion.span key={id} initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0, opacity: 0 }} transition={spring}>
-                  <PlayerAvatar player={players.get(id)} size={30} className="ring-2 ring-[#151c18]" />
+                  <PlayerAvatar player={players.get(id)} size={30} className="ring-2 ring-[#163423]" />
                 </motion.span>
               ))}
             </AnimatePresence>
@@ -129,7 +129,7 @@ function Draft() {
               <Button loading={busy} onClick={save}>Guardar</Button>
             </>
           )}
-        </Glass>
+        </div>
       </div>
     </Page>
   );
@@ -145,7 +145,7 @@ function FormationPicker({ value, onChange, disabled }: { value: string; onChang
     <div className="-mx-4 px-4 flex gap-2 overflow-x-auto no-scrollbar">
       {FORMATIONS.map((f) => (
         <button key={f} disabled={disabled} onClick={() => onChange(f)} className={clsx("relative shrink-0 h-10 px-4 rounded-2xl font-display text-lg font-semibold tabular transition-colors disabled:opacity-40", f === value ? "text-accent-ink" : "glass text-muted hover:text-fg")}>
-          {f === value && <motion.span layoutId="formation" transition={spring} className="absolute inset-0 rounded-2xl bg-accent" />}
+          {f === value && <motion.span layoutId="formation" transition={spring} className="absolute inset-0 rounded-[14px] bg-accent" />}
           <span className="relative">{f}</span>
         </button>
       ))}
@@ -239,8 +239,8 @@ function Team() {
     <Page className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs uppercase tracking-[0.18em] text-muted">{view === "live" && st.live ? `Jornada ${st.live.number} · en juego` : e ? `Jornada ${e.number}` : "Tu equipo"}</p>
-          <h1 className="font-display text-[44px] leading-[0.9] font-semibold uppercase mt-1">Mi plantilla</h1>
+          <p className="text-sm text-muted">{view === "live" && st.live ? `Jornada ${st.live.number} · en juego` : e ? `Jornada ${e.number}` : "Tu equipo"}</p>
+          <h1 className="font-display text-[36px] sm:text-[42px] leading-[1.02] font-semibold mt-1">Mi plantilla</h1>
         </div>
         <div className="flex items-center gap-2">
           {st.live && st.liveLineup && (
@@ -358,7 +358,7 @@ function PlayerSheet({ player, onClose, isStarter, isCaptain, canEdit, locked, o
             ) : null}
             <div className="absolute left-5 bottom-4">
               <Crest team={t} size={30} />
-              <h3 className="mt-2 font-display text-[34px] leading-[0.9] font-semibold uppercase max-w-[60%]">{p.name}</h3>
+              <h3 className="mt-2 font-display text-[34px] leading-[1] font-semibold max-w-[60%]">{p.name}</h3>
               <p className="text-sm text-muted mt-1">{t?.name} · {POSITION_LABEL[p.position as Position]}{p.age ? ` · ${p.age} años` : ""}</p>
             </div>
           </div>
@@ -371,7 +371,7 @@ function PlayerSheet({ player, onClose, isStarter, isCaptain, canEdit, locked, o
             ].map(([k, v]) => (
               <div key={k as string} className="rounded-2xl bg-white/[0.05] p-3 text-center">
                 <p className="font-display text-2xl font-semibold tabular">{v}</p>
-                <p className="text-[11px] text-muted uppercase tracking-wider">{k}</p>
+                <p className="text-[11px] text-muted">{k}</p>
               </div>
             ))}
           </div>
@@ -399,7 +399,7 @@ function PlayerSheet({ player, onClose, isStarter, isCaptain, canEdit, locked, o
       )}
       {p && replacing && (
         <div className="pt-2">
-          <h3 className="font-display text-2xl font-semibold uppercase">Sustituir a {p.shortName}</h3>
+          <h3 className="font-display text-2xl font-semibold">Sustituir a {p.shortName}</h3>
           <p className="text-sm text-muted mb-3">Solo {POSITION_LABEL[p.position as Position].toLowerCase()}s. {state?.me?.freeTransfers ? "Gratis hasta que juegues tu primera jornada." : "Gasta 1 fichaje."}</p>
           <SearchBar s={s} />
           <div className="mt-2 flex flex-col gap-0.5 max-h-[50dvh] overflow-y-auto no-scrollbar">

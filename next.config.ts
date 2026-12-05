@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   // Fully authenticated, per-user app: every screen is dynamic, so we keep the
   // classic request-time rendering model instead of Cache Components.
   cacheComponents: false,
+  // PGlite resolves its wasm/data files via import.meta.url; bundling breaks that.
+  serverExternalPackages: ["@electric-sql/pglite"],
   turbopack: {
     rules: {
       "*.css": {

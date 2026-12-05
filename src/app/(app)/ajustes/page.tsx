@@ -48,8 +48,8 @@ export default function Ajustes() {
   return (
     <Page className="flex flex-col gap-5">
       <div>
-        <p className="text-xs uppercase tracking-[0.18em] text-muted">{me.email}</p>
-        <h1 className="font-display text-[44px] leading-[0.9] font-semibold uppercase mt-1">{me.username}</h1>
+        <p className="text-sm text-muted">{me.email}</p>
+        <h1 className="font-display text-[36px] sm:text-[42px] leading-[1.02] font-semibold mt-1">{me.username}</h1>
       </div>
 
       <Glass className="p-5">

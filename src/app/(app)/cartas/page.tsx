@@ -26,10 +26,10 @@ export function CardFace({ def, small, className }: { def: CardDef; small?: bool
   return (
     <div className={clsx("relative overflow-hidden rounded-[22px] border border-white/12 bg-gradient-to-b to-transparent glass", r.tint, small ? "p-3" : "p-4", className)}>
       <div className="flex items-center justify-between">
-        <span className={clsx("text-[10px] font-bold uppercase tracking-[0.14em]", r.text)}>{r.label}</span>
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">{CATEGORY[def.category]}</span>
+        <span className={clsx("text-[10px] font-bold", r.text)}>{r.label}</span>
+        <span className="text-[10px] font-semibold text-muted">{CATEGORY[def.category]}</span>
       </div>
-      <p className={clsx("font-display font-semibold uppercase leading-[0.92] mt-3", small ? "text-[22px]" : "text-[30px]")}>{def.name}</p>
+      <p className={clsx("font-display font-semibold leading-[1] mt-3", small ? "text-[22px]" : "text-[30px]")}>{def.name}</p>
       <p className={clsx("font-display font-bold tabular mt-2", r.text, small ? "text-3xl" : "text-5xl")}>{def.short}</p>
       {!small && <p className="text-sm text-muted mt-3 leading-snug">{def.description}</p>}
       <div className="pointer-events-none absolute -right-8 -bottom-10 size-32 rounded-full bg-white/[0.04]" />
@@ -60,8 +60,8 @@ export default function Cartas() {
     <Page className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs uppercase tracking-[0.18em] text-muted">{md ? `Jornada ${md}` : "Cartas"}</p>
-          <h1 className="font-display text-[44px] leading-[0.9] font-semibold uppercase mt-1">Tus cartas</h1>
+          <p className="text-sm text-muted">{md ? `Jornada ${md}` : "Cartas"}</p>
+          <h1 className="font-display text-[36px] sm:text-[42px] leading-[1.02] font-semibold mt-1">Tus cartas</h1>
         </div>
         {open && e?.lockAt ? (
           <Pill tone="info">Cierran en <Countdown to={e.lockAt} /></Pill>
@@ -121,7 +121,7 @@ export default function Cartas() {
           <div className="flex flex-col gap-2">
             {played.map((c) => (
               <Glass key={c.id} className="p-3.5 flex items-center gap-3">
-                <span className="font-display text-lg font-semibold uppercase">{CARDS[c.type]?.name}</span>
+                <span className="font-display text-lg font-semibold">{CARDS[c.type]?.name}</span>
                 <span className="text-sm text-muted flex-1 truncate">
                   {c.targetUserId && `→ ${names.get(c.targetUserId)}`} {c.targetPlayerId && `· ${players.get(c.targetPlayerId)?.shortName ?? ""}`}
                 </span>

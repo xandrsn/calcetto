@@ -4,29 +4,34 @@ import clsx from "clsx";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { useStore } from "@/lib/client/store";
-import { fmtDay, fmtPts, fmtTime, signed, fmtDayLong } from "@/lib/client/format";
-import { Countdown, Glass, Page, Pill, SectionTitle, Skeleton, spring } from "@/components/ui";
+import { countdownWords, fmtDay, fmtDayLong, fmtPts, fmtTime, signed } from "@/lib/client/format";
+import { Glass, Page, SectionTitle, Skeleton, spring, useNow } from "@/components/ui";
 import { Crest } from "@/components/player";
 import { IconChevron } from "@/components/icons";
 
 const STEPS = [
-  { key: "manage", label: "Prepara" },
+  { key: "manage", label: "Alineaciones" },
   { key: "cards", label: "Cartas" },
-  { key: "live", label: "En juego" },
+  { key: "live", label: "Partidos" },
   { key: "done", label: "Puntos" },
 ] as const;
 
+type Task = { label: string; value: string; done: boolean; href: string };
+
 export default function Home() {
   const { state, teams } = useStore();
+  const now = useNow(15_000);
   if (!state) return <HomeSkeleton />;
   const md = state.live ?? state.editable;
   const e = state.editable;
-  const fx = state.fixtures.filter((f) => f.matchday === (state.editable?.number ?? state.live?.number)).sort((a, b) => (a.kickoff ?? "9").localeCompare(b.kickoff ?? "9"));
+  const fx = state.fixtures.filter((f) => f.matchday === (e?.number ?? state.live?.number)).sort((a, b) => (a.kickoff ?? "9").localeCompare(b.kickoff ?? "9"));
   const liveFx = state.live ? state.fixtures.filter((f) => f.matchday === state.live!.number) : [];
-  const me = state.standings.find((s) => s.userId === state.me?.id);
   const pos = state.standings.findIndex((s) => s.userId === state.me?.id) + 1;
+  const me = state.standings[pos - 1];
   const last = state.history[0];
-  const stepIdx = md ? STEPS.findIndex((s) => s.key === md.phase) : 0;
+  // The track follows the matchday the headline talks about (the one you can still act on).
+  const focus = e && (e.phase === "manage" || e.phase === "cards") ? e : md;
+  const stepIdx = focus ? STEPS.findIndex((s) => s.key === focus.phase) : -1;
 
   const capOk = e ? !!state.captains[e.number] : false;
   const openFx = fx.filter((f) => f.pickOpen);
@@ -34,162 +39,173 @@ export default function Home() {
   const openBets = state.bets.filter((b) => openFx.some((f) => f.id === b.fixtureId));
   const bDone = openBets.filter((b) => b.mine).length;
   const hand = state.cards.filter((c) => c.status === "hand" && c.matchday === e?.number).length;
-  const tasks = [
-    { label: "Plantilla", value: `${state.squad.length}/16`, done: state.squad.length === 16, href: "/plantilla" },
-    { label: "Capitán", value: capOk ? "Elegido" : "Falta", done: capOk, href: "/plantilla" },
-    openFx.length
-      ? { label: "Quiniela", value: `${qDone}/${openFx.length}`, done: qDone === openFx.length, href: "/jornada" }
-      : { label: "Quiniela", value: `${fx.filter((f) => state.quiniela[f.id]).length} pronósticos`, done: true, href: "/jornada" },
-    openBets.length
-      ? { label: "Apuestas", value: `${bDone}/${openBets.length}`, done: bDone === openBets.length, href: "/jornada?t=apuestas" }
-      : { label: "Apuestas", value: "Cerradas", done: true, href: "/jornada?t=apuestas" },
-    ...(e?.phase === "cards" ? [{ label: "Cartas por jugar", value: String(hand), done: hand === 0, href: "/cartas" }] : []),
+
+  const tasks: Task[] = [
+    { label: "Plantilla", value: state.squad.length === 16 ? "Completa" : `${state.squad.length} de 16`, done: state.squad.length === 16, href: "/plantilla" },
+    { label: "Capitán", value: capOk ? "Elegido" : "Sin elegir", done: capOk, href: "/plantilla" },
+    ...(openFx.length ? [{ label: "Quiniela", value: `${qDone} de ${openFx.length}`, done: qDone === openFx.length, href: "/jornada" }] : []),
+    ...(openBets.length ? [{ label: "Apuestas", value: `${bDone} de ${openBets.length}`, done: bDone === openBets.length, href: "/jornada?t=apuestas" }] : []),
+    ...(e?.phase === "cards" ? [{ label: "Cartas", value: hand ? `${hand} sin jugar` : "Jugadas", done: hand === 0, href: "/cartas" }] : []),
   ];
+  const pending = tasks.filter((t) => !t.done);
+
+  // The headline says what matters now, in a sentence.
+  let headline: React.ReactNode = "No hay ninguna jornada a la vista.";
+  let sub: React.ReactNode = "Cuando LaLiga publique la siguiente, la verás aquí.";
+  if (e?.phase === "cards" && e.lockAt) {
+    headline = hand ? <>Tienes {countdownWords(e.lockAt, now)} para jugar {hand === 1 ? "tu última carta" : `tus ${hand} cartas`}.</> : <>Cartas jugadas. Se revelan en {countdownWords(e.lockAt, now)}.</>;
+    sub = <>Tu alineación ya está cerrada. A las {fmtTime(e.lockAt)} empieza la jornada {e.number} y se descubre quién ha atacado a quién.</>;
+  } else if (e?.canEditTeam && e.cardsOpenAt) {
+    headline = pending.length ? <>Tienes {countdownWords(e.cardsOpenAt, now)} para dejar listo tu equipo.</> : <>Equipo listo para la jornada {e.number}.</>;
+    sub = <>Las alineaciones se cierran el {fmtDayLong(e.cardsOpenAt)} a las {fmtTime(e.cardsOpenAt)}. Luego llegan las cartas.</>;
+  } else if (state.live) {
+    headline = <>La jornada {state.live.number} está en juego.</>;
+    sub = "Los puntos se calculan cuando termina cada partido.";
+  }
 
   return (
-    <Page className="flex flex-col gap-5">
-      {/* Matchday hero */}
-      <Glass className="relative overflow-hidden p-5 sm:p-7">
-        <div className="absolute -right-10 -top-16 font-display font-bold text-[220px] leading-none text-white/[0.035] select-none pointer-events-none">{md?.number ?? ""}</div>
-        <div className="relative">
-          <p className="text-xs uppercase tracking-[0.18em] text-muted">{md ? `Jornada ${md.number}` : "LaLiga 2026-27"}</p>
-          <h1 className="mt-1 font-display text-[44px] sm:text-[56px] leading-[0.9] font-semibold uppercase">
-            {!md ? "Sin jornada programada" : md.phase === "manage" ? "Prepara tu equipo" : md.phase === "cards" ? "Hora de las cartas" : md.phase === "live" ? "Balón rodando" : "Jornada cerrada"}
-          </h1>
-          {md && (
-            <p className="mt-3 text-[15px] text-muted max-w-lg">
-              {md.phase === "manage" && e?.cardsOpenAt && <>Alineación, capitán, quiniela y apuestas hasta el <span className="text-fg">{fmtDayLong(e.cardsOpenAt)} a las {fmtTime(e.cardsOpenAt)}</span>.</>}
-              {md.phase === "cards" && e?.lockAt && <>Tu equipo ya está cerrado. Juega tus cartas antes de las <span className="text-fg">{fmtTime(e.lockAt)}</span>.</>}
-              {md.phase === "live" && <>Los puntos se calculan al terminar los partidos. {e && e.cardsOpenAt && <>Ya puedes preparar la Jornada {e.number}.</>}</>}
-            </p>
-          )}
-          {e && (e.phase === "manage" ? e.cardsOpenAt : e.lockAt) && (
-            <div className="mt-5 flex items-baseline gap-3">
-              <Countdown to={(e.phase === "manage" ? e.cardsOpenAt : e.lockAt)!} className="font-display text-5xl font-semibold" />
-              <span className="text-sm text-muted">{e.phase === "manage" ? "para cerrar alineaciones" : "para jugar cartas"}</span>
-            </div>
-          )}
-          <div className="mt-6 grid grid-cols-4 gap-1.5">
-            {STEPS.map((s, i) => (
-              <div key={s.key}>
-                <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                  {i <= stepIdx && <motion.div layoutId={`step-${i}`} initial={{ width: 0 }} animate={{ width: "100%" }} transition={{ ...spring, delay: i * 0.08 }} className={clsx("h-full rounded-full", i === stepIdx ? "bg-accent" : "bg-white/40")} />}
-                </div>
-                <p className={clsx("mt-1.5 text-[11px] font-semibold uppercase tracking-wider", i === stepIdx ? "text-accent" : "text-faint")}>{s.label}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </Glass>
+    <Page className="flex flex-col gap-10">
+      <section>
+        <h1 className="font-display text-[34px] sm:text-[46px] leading-[1.02] font-semibold max-w-[17ch]">{headline}</h1>
+        <p className="mt-3 text-muted max-w-[52ch]">{sub}</p>
+        {stepIdx >= 0 && <PhaseTrack idx={stepIdx} />}
+      </section>
 
-      <div className="grid sm:grid-cols-2 gap-5">
-        {/* Checklist */}
+      <div className="grid sm:grid-cols-[1.1fr_1fr] gap-4">
         <Glass className="p-5">
-          <SectionTitle>{e ? `Jornada ${e.number}` : "Tu equipo"}</SectionTitle>
-          <ul className="flex flex-col">
+          <SectionTitle>{pending.length ? "Te falta" : "Todo listo"}</SectionTitle>
+          <ul>
             {tasks.map((t) => (
               <li key={t.label}>
-                <Link href={t.href} className="group flex items-center gap-3 py-2.5 border-b border-line last:border-0">
-                  <span className={clsx("size-5 rounded-full grid place-items-center border", t.done ? "bg-good border-good text-ink" : "border-white/25")}>
+                <Link href={t.href} className="group flex items-center gap-3 py-3 border-t border-line first:border-0">
+                  <motion.span
+                    initial={false}
+                    animate={{ backgroundColor: t.done ? "var(--color-good)" : "rgba(0,0,0,0)", borderColor: t.done ? "var(--color-good)" : "rgba(243,241,231,0.28)" }}
+                    className="size-5 rounded-full grid place-items-center border-[1.5px] text-ink"
+                  >
                     {t.done && <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="3"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
-                  </span>
-                  <span className="flex-1 text-[15px]">{t.label}</span>
-                  <span className={clsx("text-sm tabular", t.done ? "text-muted" : "text-fg font-semibold")}>{t.value}</span>
-                  <IconChevron className="size-4 text-faint group-hover:text-fg transition" />
+                  </motion.span>
+                  <span className={clsx("flex-1", t.done && "text-muted")}>{t.label}</span>
+                  <span className={clsx("text-sm tabular", t.done ? "text-faint" : "text-gold font-semibold")}>{t.value}</span>
+                  <IconChevron className="size-4 text-faint transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-fg" />
                 </Link>
               </li>
             ))}
           </ul>
         </Glass>
 
-        {/* Me in the league */}
         <Glass className="p-5 flex flex-col">
-          <SectionTitle action={<Link href="/clasificacion" className="text-sm text-muted hover:text-fg">Ver liga</Link>}>Tu temporada</SectionTitle>
-          <div className="flex items-end gap-4">
-            <div>
-              <p className="font-display text-6xl font-semibold leading-none tabular">{pos ? `${pos}º` : "—"}</p>
-              <p className="text-xs text-muted mt-1">de {state.standings.length}</p>
-            </div>
-            <div className="ml-auto text-right">
-              <p className="font-display text-3xl font-semibold tabular">{fmtPts(me?.total ?? 0)}</p>
-              <p className="text-xs text-muted">puntos</p>
-            </div>
+          <SectionTitle action={<Link href="/clasificacion" className="text-sm text-muted hover:text-fg transition-colors">Clasificación</Link>}>Tu temporada</SectionTitle>
+          <div className="flex items-baseline gap-2">
+            <span className="font-display text-[56px] leading-none font-semibold tabular">{pos || "–"}</span>
+            <span className="text-muted">{pos ? `de ${state.standings.length} en la peña` : ""}</span>
           </div>
+          <p className="mt-1 text-sm text-muted tabular">{fmtPts(me?.total ?? 0)} puntos</p>
           <Sparkline values={[...state.history].reverse().map((h) => h.total)} />
-          {last && <p className="mt-auto pt-3 text-sm text-muted">Última jornada (J{last.matchday}): <span className="text-fg font-semibold">{signed(last.total)}</span></p>}
-          {!last && <p className="mt-auto pt-3 text-sm text-muted">Tus puntos aparecerán al cerrar tu primera jornada.</p>}
+          <p className="mt-auto pt-3 text-sm text-muted">
+            {last ? <>En la jornada {last.matchday} hiciste <span className={clsx("font-semibold tabular", last.total >= 0 ? "text-good" : "text-bad")}>{signed(last.total)}</span>.</> : "Tus puntos aparecen al cerrar tu primera jornada."}
+          </p>
         </Glass>
       </div>
 
-      {/* Top of the table */}
-      <Glass className="p-5">
-        <SectionTitle action={<Link href="/clasificacion" className="text-sm text-muted hover:text-fg">Completa</Link>}>Clasificación</SectionTitle>
-        <ol>
-          {state.standings.slice(0, 5).map((s, i) => (
-            <motion.li key={s.userId} layout transition={spring}>
-              <Link href={`/rival/${s.userId}`} className={clsx("flex items-center gap-3 py-2.5 border-b border-line last:border-0", s.userId === state.me?.id && "text-accent")}>
-                <span className="w-6 font-display text-xl font-semibold tabular text-muted">{i + 1}</span>
-                <span className="flex-1 font-medium">{s.username}</span>
-                <span className="font-display text-xl font-semibold tabular">{fmtPts(s.total)}</span>
-              </Link>
-            </motion.li>
-          ))}
-        </ol>
-      </Glass>
+      <section>
+        <SectionTitle action={<Link href="/clasificacion" className="text-sm text-muted hover:text-fg transition-colors">Ver entera</Link>}>La peña</SectionTitle>
+        <Glass className="px-5 py-1">
+          <ol>
+            {state.standings.slice(0, 5).map((s, i) => {
+              const mine = s.userId === state.me?.id;
+              return (
+                <li key={s.userId}>
+                  <Link href={`/rival/${s.userId}`} className="flex items-center gap-4 py-3 border-t border-line first:border-0 group">
+                    <span className={clsx("w-5 text-right tabular text-sm", i === 0 ? "text-gold font-semibold" : "text-faint")}>{i + 1}</span>
+                    <span className={clsx("flex-1 truncate group-hover:text-fg transition-colors", mine ? "font-semibold" : "text-fg/90")}>
+                      {s.username}
+                      {mine && <span className="ml-2 text-xs text-muted font-normal">tú</span>}
+                    </span>
+                    <span className="tabular font-semibold">{fmtPts(s.total)}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+        </Glass>
+      </section>
 
-      {/* Fixtures */}
       {(liveFx.length > 0 || fx.length > 0) && (
         <section>
-          <SectionTitle action={<Link href="/jornada" className="text-sm text-muted hover:text-fg">Quiniela</Link>}>Partidos</SectionTitle>
-          <div className="-mx-4 px-4 flex gap-3 overflow-x-auto no-scrollbar snap-x pb-1">
+          <SectionTitle action={<Link href="/jornada" className="text-sm text-muted hover:text-fg transition-colors">Quiniela</Link>}>Partidos de la jornada {liveFx.length ? state.live!.number : e?.number}</SectionTitle>
+          <Glass className="px-5 py-1 grid sm:grid-cols-2 sm:gap-x-8">
             {(liveFx.length ? liveFx : fx).map((f) => {
               const h = teams.get(f.homeId), a = teams.get(f.awayId);
               const played = f.homeScore != null;
               return (
-                <Glass key={f.id} className="snap-start shrink-0 w-[168px] p-3.5">
-                  <div className="flex items-center justify-between text-[11px] text-muted">
-                    <span>{f.status === "postponed" ? "Aplazado" : fmtDay(f.kickoff)}</span>
-                    {f.status === "live" ? <Pill tone="good">Directo</Pill> : <span>{f.status === "finished" ? "Final" : fmtTime(f.kickoff)}</span>}
+                <div key={f.id} className="flex items-center gap-3 py-3 border-t border-line [&:nth-child(1)]:border-0 sm:[&:nth-child(2)]:border-0">
+                  <div className="flex-1 min-w-0 grid gap-1.5">
+                    {[h, a].map((t, k) => (
+                      <div key={k} className="flex items-center gap-2.5">
+                        <Crest team={t} size={18} />
+                        <span className="text-sm truncate">{t?.name}</span>
+                      </div>
+                    ))}
                   </div>
-                  {[h, a].map((t, k) => (
-                    <div key={k} className="mt-2.5 flex items-center gap-2">
-                      <Crest team={t} size={22} />
-                      <span className="flex-1 text-sm font-medium truncate">{t?.short}</span>
-                      {played && <span className="font-display text-lg font-semibold tabular">{k === 0 ? f.homeScore : f.awayScore}</span>}
+                  {played ? (
+                    <div className="grid gap-1.5 text-right font-semibold tabular text-sm">
+                      <span>{f.homeScore}</span>
+                      <span>{f.awayScore}</span>
                     </div>
-                  ))}
-                </Glass>
+                  ) : (
+                    <div className="text-right text-xs text-muted leading-snug">
+                      {f.status === "postponed" ? <span className="text-bad">Aplazado</span> : <>
+                        <span className="block">{fmtDay(f.kickoff)}</span>
+                        <span className="block text-fg font-semibold">{fmtTime(f.kickoff)}</span>
+                      </>}
+                    </div>
+                  )}
+                  {f.status === "live" && <span className="size-2 rounded-full bg-good animate-pulse" aria-label="En directo" />}
+                </div>
               );
             })}
-          </div>
+          </Glass>
         </section>
       )}
     </Page>
   );
 }
 
+/** The four moments of a matchday, as a touchline. */
+function PhaseTrack({ idx }: { idx: number }) {
+  return (
+    <div className="mt-7 max-w-[520px]">
+      <div className="relative h-[3px] rounded-full bg-white/10">
+        <motion.div className="absolute inset-y-0 left-0 rounded-full bg-accent" initial={false} animate={{ width: `${((idx + 0.5) / STEPS.length) * 100}%` }} transition={spring} />
+      </div>
+      <div className="mt-2.5 grid grid-cols-4 text-xs">
+        {STEPS.map((s, i) => (
+          <span key={s.key} className={clsx("transition-colors", i === idx ? "text-fg font-semibold" : i < idx ? "text-muted" : "text-faint")}>{s.label}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Sparkline({ values }: { values: number[] }) {
-  if (values.length < 2) return <div className="h-14" />;
-  const w = 260, h = 56, max = Math.max(...values, 1), min = Math.min(...values, 0);
+  if (values.length < 2) return <div className="h-12" />;
+  const w = 260, h = 48, max = Math.max(...values, 1), min = Math.min(...values, 0);
   const pts = values.map((v, i) => [(i / (values.length - 1)) * w, h - ((v - min) / (max - min || 1)) * (h - 6) - 3]);
   const d = pts.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="mt-4 w-full h-14" preserveAspectRatio="none" aria-hidden>
-      <defs>
-        <linearGradient id="spark" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--color-accent)" stopOpacity=".35" /><stop offset="1" stopColor="var(--color-accent)" stopOpacity="0" /></linearGradient>
-      </defs>
-      <path d={`${d} L${w},${h} L0,${h} Z`} fill="url(#spark)" />
-      <motion.path d={d} fill="none" stroke="var(--color-accent)" strokeWidth="2" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }} />
+    <svg viewBox={`0 0 ${w} ${h}`} className="mt-4 w-full h-12" preserveAspectRatio="none" aria-hidden>
+      <path d={d} fill="none" stroke="var(--color-good)" strokeWidth="1.75" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }
 
 function HomeSkeleton() {
   return (
-    <div className="flex flex-col gap-5">
-      <Skeleton className="h-[260px]" />
-      <div className="grid sm:grid-cols-2 gap-5"><Skeleton className="h-[240px]" /><Skeleton className="h-[240px]" /></div>
-      <Skeleton className="h-[260px]" />
+    <div className="flex flex-col gap-10">
+      <div className="space-y-3"><Skeleton className="h-10 w-4/5" /><Skeleton className="h-10 w-3/5" /><Skeleton className="h-5 w-2/3" /></div>
+      <div className="grid sm:grid-cols-2 gap-4"><Skeleton className="h-[230px]" /><Skeleton className="h-[230px]" /></div>
+      <Skeleton className="h-[240px]" />
     </div>
   );
 }
