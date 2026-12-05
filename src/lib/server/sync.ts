@@ -82,7 +82,7 @@ export async function syncPhotos(db: DB, opts: { limit?: number; log?: (s: strin
   const todo = await db
     .select({ id: players.id, name: players.name, age: players.age })
     .from(players)
-    .where(sql`${players.photoUrl} is null and (${players.photoCheckedAt} is null or ${players.photoCheckedAt} < ${stale})`)
+    .where(sql`${players.photoUrl} is null and (${players.photoCheckedAt} is null or ${players.photoCheckedAt} < ${stale.toISOString()})`)
     .limit(opts.limit ?? 2000);
   let found = 0;
   for (let i = 0; i < todo.length; i += 60) {
@@ -161,7 +161,7 @@ export async function syncSchedule(db: DB, opts: { full?: boolean; now?: Date; l
     const open = await db
       .select({ kickoff: fixtures.kickoff })
       .from(fixtures)
-      .where(sql`${fixtures.status} in ('scheduled','live') and ${fixtures.kickoff} < ${now}`);
+      .where(sql`${fixtures.status} in ('scheduled','live') and ${fixtures.kickoff} < ${now.toISOString()}`);
     for (const f of open) if (f.kickoff) dates.push(ymd(f.kickoff));
     dates = [...new Set(dates)];
   }
