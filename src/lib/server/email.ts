@@ -2,21 +2,45 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 /**
- * Email transport. Production: Resend's HTTP API (RESEND_API_KEY + EMAIL_FROM).
- * Without a key (local dev) every email is written to `.data/outbox/*.html`
- * and logged, so sign-in and notifications are testable offline.
+ * Email transport, first one configured wins:
+ *  1. Gmail SMTP (GMAIL_USER + GMAIL_APP_PASSWORD): sends to anyone, ~500/day.
+ *  2. Resend HTTP API (RESEND_API_KEY + EMAIL_FROM).
+ *  3. Local dev: written to `.data/outbox/*.html` and logged.
+ * Failures are logged with the provider's reason so they show in Vercel logs.
  */
-
 export type Mail = { to: string; subject: string; html: string; text: string };
 
 export function appUrl() {
   return (process.env.APP_URL ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000")).replace(/\/$/, "");
 }
 
+let gmail: import("nodemailer").Transporter | null = null;
+
+async function sendGmail(m: Mail, user: string, pass: string) {
+  if (!gmail) {
+    const nodemailer = await import("nodemailer");
+    gmail = nodemailer.createTransport({ service: "gmail", auth: { user, pass: pass.replace(/\s+/g, "") } });
+  }
+  const info = await gmail.sendMail({ from: { name: "Calcetto", address: user }, to: m.to, subject: m.subject, html: m.html, text: m.text });
+  return { ok: true, id: info.messageId };
+}
+
 export async function sendMail(m: Mail): Promise<{ ok: boolean; id?: string; error?: string }> {
+  const gUser = process.env.GMAIL_USER, gPass = process.env.GMAIL_APP_PASSWORD;
+  if (gUser && gPass) {
+    try {
+      return await sendGmail(m, gUser, gPass);
+    } catch (e) {
+      console.error("[mail] gmail failed:", (e as Error).message);
+      return { ok: false, error: (e as Error).message };
+    }
+  }
   const key = process.env.RESEND_API_KEY;
   if (!key) {
-    if (process.env.VERCEL) return { ok: false, error: "RESEND_API_KEY missing" };
+    if (process.env.VERCEL) {
+      console.error("[mail] no email provider configured");
+      return { ok: false, error: "no provider" };
+    }
     const dir = path.join(process.cwd(), ".data", "outbox");
     await mkdir(dir, { recursive: true });
     const file = path.join(dir, `${Date.now()}-${m.to.replace(/[^a-z0-9]/gi, "_")}.html`);
@@ -35,7 +59,11 @@ export async function sendMail(m: Mail): Promise<{ ok: boolean; id?: string; err
       text: m.text,
     }),
   });
-  if (!res.ok) return { ok: false, error: `${res.status} ${await res.text()}` };
+  if (!res.ok) {
+    const error = `${res.status} ${await res.text()}`;
+    console.error("[mail] resend failed:", error);
+    return { ok: false, error };
+  }
   const j = (await res.json()) as { id?: string };
   return { ok: true, id: j.id };
 }

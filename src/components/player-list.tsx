@@ -81,7 +81,7 @@ export function PlayerRow({ p, selected, disabled, onClick, right }: { p: Player
       </span>
       {right ?? (
         <span className="text-right shrink-0">
-          <span className="block text-lg font-semibold tabular leading-none">{r ? r.toFixed(1) : "–"}</span>
+          <span className="block font-display text-xl font-semibold leading-none">{r ? r.toFixed(1) : "–"}</span>
           <span className="block text-[10.5px] text-muted mt-1 tabular" title="Porcentaje de sus puntos que te llevarías según cuántos lo tienen">{Math.round(pct * 100)}%</span>
         </span>
       )}

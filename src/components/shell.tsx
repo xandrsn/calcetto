@@ -120,7 +120,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Mobile top bar */}
-      <header className="lg:hidden sticky top-0 z-30 px-4 pt-[max(12px,env(safe-area-inset-top))] pb-3 bg-gradient-to-b from-[#12301f] via-[#12301f]/85 to-transparent">
+      <header className="lg:hidden sticky top-0 z-30 px-4 pt-[max(12px,env(safe-area-inset-top))] pb-3 bg-gradient-to-b from-[#17191c] via-[#17191c]/85 to-transparent">
         <div className="flex items-center justify-between gap-2">
           <Link href="/"><Wordmark /></Link>
           <div className="flex items-center">

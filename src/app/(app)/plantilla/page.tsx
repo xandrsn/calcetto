@@ -114,7 +114,7 @@ function Draft() {
             <AnimatePresence initial={false}>
               {picked.slice(-8).map((id) => (
                 <motion.span key={id} initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0, opacity: 0 }} transition={spring}>
-                  <PlayerAvatar player={players.get(id)} size={30} className="ring-2 ring-[#163423]" />
+                  <PlayerAvatar player={players.get(id)} size={30} className="ring-2 ring-[#212428]" />
                 </motion.span>
               ))}
             </AnimatePresence>
