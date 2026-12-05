@@ -24,10 +24,10 @@ const CATEGORY: Record<string, string> = { attack: "Ataque", defense: "Defensa",
 export function CardFace({ def, small, className }: { def: CardDef; small?: boolean; className?: string }) {
   const r = RARITY[def.rarity];
   return (
-    <div className={clsx("relative overflow-hidden rounded-[22px] border border-white/12 bg-gradient-to-b to-transparent glass", r.tint, small ? "p-3" : "p-4", className)}>
+    <div className={clsx("relative overflow-hidden rounded-[22px] border bg-gradient-to-b to-transparent glass", def.category === "attack" ? "border-bad/45" : "border-white/12", r.tint, small ? "p-3" : "p-4", className)}>
       <div className="flex items-center justify-between">
         <span className={clsx("text-[10px] font-bold", r.text)}>{r.label}</span>
-        <span className="text-[10px] font-semibold text-muted">{CATEGORY[def.category]}</span>
+        <span className={clsx("text-[10px] font-semibold", def.category === "attack" ? "rounded-[4px] bg-bad px-1.5 py-0.5 text-white" : "text-muted")}>{CATEGORY[def.category]}</span>
       </div>
       <p className={clsx("font-display font-semibold leading-[1] mt-3", small ? "text-[22px]" : "text-[30px]")}>{def.name}</p>
       <p className={clsx("font-display font-bold tabular mt-2", r.text, small ? "text-3xl" : "text-5xl")}>{def.short}</p>
@@ -147,6 +147,8 @@ function PlaySheet({ card, onClose, onPlay }: { card: Card | null; onClose: () =
   const { state, players } = useStore();
   const [rival, setRival] = useState<string | null>(null);
   const [rivalSquad, setRivalSquad] = useState<{ ids: string[]; captain: string | null } | null>(null);
+  // Picking a target never plays the card: one last look first.
+  const [pending, setPending] = useState<{ userId?: string; playerId?: string } | null>(null);
   const def = card ? CARDS[card.type] : null;
 
   useEffect(() => {
@@ -161,6 +163,7 @@ function PlaySheet({ card, onClose, onPlay }: { card: Card | null; onClose: () =
   }, [rival, def?.target]);
 
   const close = () => {
+    setPending(null);
     setRival(null);
     setRivalSquad(null);
     onClose();
@@ -174,27 +177,41 @@ function PlaySheet({ card, onClose, onPlay }: { card: Card | null; onClose: () =
         <div className="pt-3 flex flex-col gap-4">
           <motion.div layoutId={`card-${card.id}`}><CardFace def={def} /></motion.div>
           {def.target === "none" && <Button size="lg" onClick={() => onPlay(card, {})}>Jugar carta</Button>}
-          {def.target === "own" && (
-            <TargetList title="Elige uno de tus jugadores" players={mine} onPick={(p) => onPlay(card, { playerId: p.id })} />
+          {pending && (
+            <Confirm
+              card={def}
+              userName={pending.userId ? rivals.find((r) => r.id === pending.userId)?.username ?? undefined : undefined}
+              player={pending.playerId ? players.get(pending.playerId) : undefined}
+              onBack={() => setPending(null)}
+              onPlay={() => {
+                onPlay(card, pending);
+                setPending(null);
+                setRival(null);
+                setRivalSquad(null);
+              }}
+            />
           )}
-          {(def.target === "rival" || def.target === "rivalPlayer") && !rival && (
+          {!pending && def.target === "own" && (
+            <TargetList title="Elige uno de tus jugadores" players={mine} onPick={(p) => setPending({ playerId: p.id })} />
+          )}
+          {!pending && (def.target === "rival" || def.target === "rivalPlayer") && !rival && (
             <div>
               <p className="text-sm font-semibold mb-2">Elige rival</p>
               <div className="grid grid-cols-2 gap-2">
                 {rivals.map((u) => (
-                  <Button key={u.id} variant="ghost" onClick={() => (def.target === "rival" ? onPlay(card, { userId: u.id }) : setRival(u.id))}>{u.username}</Button>
+                  <Button key={u.id} variant="ghost" onClick={() => (def.target === "rival" ? setPending({ userId: u.id }) : setRival(u.id))}>{u.username}</Button>
                 ))}
               </div>
             </div>
           )}
-          {def.target === "rivalPlayer" && rival && (
+          {!pending && def.target === "rivalPlayer" && rival && (
             rivalSquad ? (
               <TargetList
                 title={`Jugador de ${rivals.find((r) => r.id === rival)?.username}`}
                 players={rivalSquad.ids.map((id) => players.get(id)).filter(Boolean) as Player[]}
                 captain={rivalSquad.captain}
                 blockCaptain
-                onPick={(p) => onPlay(card, { userId: rival, playerId: p.id })}
+                onPick={(p) => setPending({ userId: rival, playerId: p.id })}
                 onBack={() => { setRival(null); setRivalSquad(null); }}
               />
             ) : <Skeleton className="h-40" />
@@ -202,6 +219,28 @@ function PlaySheet({ card, onClose, onPlay }: { card: Card | null; onClose: () =
         </div>
       )}
     </Sheet>
+  );
+}
+
+function Confirm({ card, userName, player, onBack, onPlay }: { card: CardDef; userName?: string; player?: Player; onBack: () => void; onPlay: () => void }) {
+  const { teams } = useStore();
+  const attack = card.category === "attack";
+  return (
+    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}>
+      <div className="flex items-center gap-3 rounded-2xl bg-black/20 ring-1 ring-inset ring-white/10 p-3">
+        {player ? <PlayerAvatar player={player} team={teams.get(player.teamId)} size={44} /> : <span className="size-11 rounded-full bg-white/[0.08] grid place-items-center font-display text-lg font-semibold">{userName?.[0]?.toUpperCase()}</span>}
+        <div className="min-w-0">
+          <p className="font-semibold truncate">{player ? player.name : userName}</p>
+          {player && userName && <p className="text-sm text-muted">de {userName}</p>}
+          {player && !userName && <p className="text-sm text-muted">tu jugador</p>}
+        </div>
+      </div>
+      <p className="text-sm text-muted mt-3">{attack ? "Nadie lo sabrá hasta que empiece la jornada." : "Se aplica al cerrar la jornada."}</p>
+      <div className="mt-4 flex gap-2">
+        <Button variant="quiet" onClick={onBack}>Atrás</Button>
+        <Button size="lg" variant={attack ? "red" : "primary"} className="flex-1" onClick={onPlay}>Jugar {card.name}</Button>
+      </div>
+    </motion.div>
   );
 }
 

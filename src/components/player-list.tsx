@@ -36,14 +36,14 @@ export function SearchBar({ s }: { s: ReturnType<typeof usePlayerSearch> }) {
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2 h-11 rounded-xl bg-black/15 ring-1 ring-inset ring-white/10 px-3.5 focus-within:ring-accent/60 transition">
         <IconSearch className="size-[18px] text-muted" />
-        <input value={s.q} onChange={(e) => s.setQ(e.target.value)} placeholder="Buscar jugador" className="flex-1 bg-transparent outline-none text-[15px] min-w-0" />
+        <input value={s.q} onChange={(e) => s.setQ(e.target.value)} placeholder="Buscar jugador" className="flex-1 bg-transparent outline-none text-[16px] min-w-0" />
       </div>
       <div className="flex gap-2">
-        <select value={s.team} onChange={(e) => s.setTeam(e.target.value)} className="h-9 flex-1 min-w-0 rounded-[10px] bg-black/15 ring-1 ring-inset ring-white/10 px-2.5 text-sm outline-none">
+        <select value={s.team} onChange={(e) => s.setTeam(e.target.value)} className="h-11 flex-1 min-w-0 rounded-[10px] bg-black/15 ring-1 ring-inset ring-white/10 px-2.5 text-[16px] outline-none">
           <option value="">Todos los equipos</option>
           {[...teams.values()].sort((a, b) => a.name.localeCompare(b.name)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
-        <select value={s.sort} onChange={(e) => s.setSort(e.target.value as never)} className="h-9 rounded-[10px] bg-black/15 ring-1 ring-inset ring-white/10 px-2.5 text-sm outline-none">
+        <select value={s.sort} onChange={(e) => s.setSort(e.target.value as never)} className="h-11 rounded-[10px] bg-black/15 ring-1 ring-inset ring-white/10 px-2.5 text-[16px] outline-none">
           <option value="form">Mejor nota</option>
           <option value="goals">Goles y asist.</option>
           <option value="rare">Menos elegidos</option>
@@ -83,7 +83,7 @@ export function PlayerRow({ p, selected, disabled, onClick, right }: { p: Player
       {right ?? (
         <span className="text-right shrink-0">
           <span className="block font-display text-xl font-semibold leading-none">{r ? r.toFixed(1) : "–"}</span>
-          <span className="block text-[10.5px] text-muted mt-1 tabular" title="Porcentaje de sus puntos que te llevarías según cuántos lo tienen">{Math.round(pct * 100)}%</span>
+          <span className="block text-[11px] text-muted mt-1 tabular" title="Porcentaje de sus puntos que te llevarías según cuántos lo tienen">{Math.round(pct * 100)}%</span>
         </span>
       )}
     </button>

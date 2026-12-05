@@ -44,7 +44,7 @@ export default function Clasificacion() {
       </Sheet>
       {!data ? <Skeleton className="h-[60dvh]" /> : tab === "pena" ? (
         <div className="flex flex-col gap-3">
-          <Glass className="px-4 sm:px-5 py-1">
+          <div className="ruled py-1">
           {data.table.map((r, i) => {
             const mine = r.userId === state?.me?.id;
             const md = data.perMd.filter((m) => m.userId === r.userId);
@@ -55,7 +55,7 @@ export default function Clasificacion() {
               <motion.div key={r.userId} layout transition={spring} className="border-t border-line first:border-0">
                 <Link href={`/rival/${r.userId}`} className="group block py-3.5">
                   <div className="flex items-center gap-4">
-                    <span className={clsx("w-6 text-right text-lg font-semibold tabular", i === 0 ? "text-gold" : "text-faint")}>{i + 1}</span>
+                    <span className={clsx("w-6 text-right text-lg font-semibold tabular", i === 0 ? "text-fg" : "text-faint")}>{i + 1}</span>
                     <span className="flex-1 min-w-0">
                       <span className="flex items-baseline gap-2">
                         <span className={clsx("truncate", mine ? "font-semibold" : "font-medium")}>{r.username}</span>
@@ -69,16 +69,16 @@ export default function Clasificacion() {
                   </div>
                   <div className="mt-2.5 ml-10 h-1 rounded-full bg-white/[0.06] overflow-hidden flex">
                     {(["squad", "quiniela", "bets", "cards"] as const).map((k, j) => (
-                      <motion.span key={k} initial={false} animate={{ width: `${Math.max(0, (sum(k) / max) * 100)}%` }} transition={spring} className={["bg-accent", "bg-info", "bg-gold", "bg-good"][j]} />
+                      <motion.span key={k} initial={false} animate={{ width: `${Math.max(0, (sum(k) / max) * 100)}%` }} transition={spring} className={["bg-accent", "bg-info", "bg-fg/45", "bg-good"][j]} />
                     ))}
                   </div>
                 </Link>
               </motion.div>
             );
           })}
-          </Glass>
+          </div>
           <div className="flex flex-wrap gap-4 text-xs text-muted px-1 mt-1">
-            {[["bg-accent", "Equipo"], ["bg-info", "Quiniela"], ["bg-gold", "Apuestas"], ["bg-good", "Cartas"]].map(([c, l]) => (
+            {[["bg-accent", "Equipo"], ["bg-info", "Quiniela"], ["bg-fg/45", "Apuestas"], ["bg-good", "Cartas"]].map(([c, l]) => (
               <span key={l} className="flex items-center gap-1.5"><span className={clsx("size-2 rounded-full", c)} />{l}</span>
             ))}
           </div>

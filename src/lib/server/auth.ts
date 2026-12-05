@@ -148,3 +148,35 @@ export async function logout() {
   }
   jar.delete(COOKIE);
 }
+
+/** Local testing only: "aaa" as the email signs in as an admin of a fake league. */
+export const devLoginEnabled = () => process.env.NODE_ENV !== "production" && !process.env.VERCEL;
+
+export async function devLogin() {
+  if (!devLoginEnabled()) throw new AuthError("invalid_email");
+  const db = await getDb();
+  const leagueId = "lg_dev";
+  const [lg] = await db.select().from(S.leagues).where(eq(S.leagues.id, leagueId));
+  if (!lg) await db.insert(S.leagues).values({ id: leagueId, name: "Liga de pruebas", code: "PRUEBA" });
+  const email = "aaa@calcetto.local";
+  let [u] = await db.select().from(S.users).where(eq(S.users.email, email));
+  if (!u) {
+    [u] = await db.insert(S.users).values({ id: randomUUID(), email, username: "aaa", isAdmin: true, leagueId, leagueAdmin: true }).returning();
+    if (!lg) await db.update(S.leagues).set({ createdBy: u.id }).where(eq(S.leagues.id, leagueId));
+  } else if (!u.leagueId) {
+    await db.update(S.users).set({ leagueId, leagueAdmin: true, isAdmin: true }).where(eq(S.users.id, u.id));
+  }
+  // Rivals: copies of the seeded demo managers' squads, living only in this league.
+  const rivals = await db.select().from(S.users).where(sql`${S.users.email} like 'demo%@calcetto.local'`);
+  const names = ["Nacho", "Sara", "Bea", "Rubén", "Álex"];
+  for (const [i, d] of rivals.entries()) {
+    const cloneEmail = d.email.replace("demo", "dev");
+    const [have] = await db.select().from(S.users).where(eq(S.users.email, cloneEmail));
+    if (have) continue;
+    const id = randomUUID();
+    await db.insert(S.users).values({ id, email: cloneEmail, username: names[i % names.length] + (i >= names.length ? i : ""), formation: d.formation, leagueId });
+    const squad = await db.select().from(S.squadPlayers).where(eq(S.squadPlayers.userId, d.id));
+    if (squad.length) await db.insert(S.squadPlayers).values(squad.map((r) => ({ ...r, userId: id })));
+  }
+  await createSession(u.id);
+}

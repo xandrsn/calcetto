@@ -63,7 +63,7 @@ export function LeaguePanel() {
                 {m.username}
                 {m.id === meId && <span className="ml-2 text-xs text-muted">tú</span>}
               </span>
-              {m.admin && <span className="text-xs text-gold">Admin</span>}
+              {m.admin && <span className="text-xs text-muted">Admin</span>}
               {admin && <span className="text-xs text-faint tabular">{m.signingCards} fichajes</span>}
             </button>
           </li>

@@ -60,7 +60,7 @@ function JornadaInner() {
       {days.map(([day, list]) => (
         <section key={day}>
           <p className="text-sm font-semibold text-muted mb-2 first-letter:uppercase">{day}</p>
-          <Glass className="px-4 sm:px-5">
+          <div className="ruled">
             {list.map((f) => {
               const h = teams.get(f.homeId), a = teams.get(f.awayId);
               const mine = state.quiniela[f.id];
@@ -91,7 +91,7 @@ function JornadaInner() {
                         const right = result && on && result === s;
                         const wrong = result && on && result !== s;
                         return (
-                          <button key={s} disabled={!f.pickOpen} onClick={() => pick(f, s)} className={clsx("relative h-10 rounded-[10px] font-display text-lg font-semibold transition-colors duration-200 disabled:cursor-not-allowed", on ? "text-accent-ink" : "bg-black/15 ring-1 ring-inset ring-white/[0.07] text-muted hover:text-fg hover:bg-white/[0.06]", !on && !f.pickOpen && "opacity-50")}>
+                          <button key={s} disabled={!f.pickOpen} onClick={() => pick(f, s)} className={clsx("relative h-11 rounded-[10px] font-display text-lg font-semibold transition-colors duration-200 disabled:cursor-not-allowed", on ? "text-accent-ink" : "bg-black/15 ring-1 ring-inset ring-white/[0.07] text-muted hover:text-fg hover:bg-white/[0.06]", !on && !f.pickOpen && "opacity-50")}>
                             {on && <motion.span layoutId={`q-${f.id}`} transition={spring} className={clsx("absolute inset-0 rounded-[10px]", right ? "bg-good" : wrong ? "bg-bad" : "bg-accent")} />}
                             <span className="relative">{s}</span>
                             {result === s && !on && <span className="absolute top-1 right-1.5 size-1.5 rounded-full bg-good" />}
@@ -109,7 +109,7 @@ function JornadaInner() {
                           const n = b.counts[o] ?? 0;
                           const won = b.answer === o;
                           return (
-                            <button key={o} disabled={!f.pickOpen} onClick={() => bet(b.id, o)} className={clsx("relative h-9 px-3.5 rounded-[10px] text-sm font-semibold transition-colors duration-200 overflow-hidden", on ? "text-accent-ink" : "bg-black/15 ring-1 ring-inset ring-white/[0.07] text-muted hover:text-fg", won && !on && "ring-1 ring-good text-good")}>
+                            <button key={o} disabled={!f.pickOpen} onClick={() => bet(b.id, o)} className={clsx("relative h-10 px-3.5 rounded-[10px] text-sm font-semibold transition-colors duration-200 overflow-hidden", on ? "text-accent-ink" : "bg-black/15 ring-1 ring-inset ring-white/[0.07] text-muted hover:text-fg", won && !on && "ring-1 ring-good text-good")}>
                               {on && <motion.span layoutId={`b-${b.id}`} transition={spring} className={clsx("absolute inset-0", b.answer ? (won ? "bg-good" : "bg-bad") : "bg-accent")} />}
                               <span className="relative">{o}</span>
                               {total > 0 && <span className="relative ml-1.5 text-[11px] opacity-70 tabular">{n}</span>}
@@ -123,7 +123,7 @@ function JornadaInner() {
                 </div>
               );
             })}
-          </Glass>
+          </div>
         </section>
       ))}
     </Page>

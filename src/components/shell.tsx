@@ -61,12 +61,26 @@ export function PhaseChip({ className }: { className?: string }) {
     dot = "bg-good";
   }
   const n = e?.number ?? l?.number;
+  // One matchday being played while the next one is already open: say both.
+  if (l && e && l.number !== e.number) {
+    return (
+      <span className={clsx("inline-flex items-center gap-2 text-[13px] leading-none whitespace-nowrap", className)}>
+        <span className="size-2 rounded-full bg-good animate-pulse" />
+        <span className="font-semibold">J{l.number}</span>
+        <span className="text-muted">en juego</span>
+        <span className="mx-0.5 h-3 w-px bg-line" />
+        <span className={clsx("size-2 rounded-full", dot)} />
+        <span className="font-semibold">J{e.number}</span>
+        {when ? <span className="text-muted tabular">{when}</span> : <span className="text-muted">{what}</span>}
+      </span>
+    );
+  }
   return (
     <span className={clsx("inline-flex items-center gap-2 text-[13px] leading-none", className)}>
       <span className={clsx("size-2 rounded-full", dot)} />
       {n && <span className="font-semibold">Jornada {n}</span>}
       <span className="text-muted">{what}</span>
-      {when && <span className="text-muted tabular hidden min-[380px]:inline">{when}</span>}
+      {when && <span className="text-muted tabular">{when}</span>}
     </span>
   );
 }
@@ -111,7 +125,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <Link href="/ajustes" className={clsx("mt-auto flex items-center gap-3 px-2 py-2 rounded-xl transition-colors", path === "/ajustes" ? "bg-white/[0.07]" : "hover:bg-white/[0.05]")}>
-          <span className="size-9 rounded-full bg-gold text-ink grid place-items-center font-display text-lg font-bold">{me?.username?.[0]?.toUpperCase() ?? ""}</span>
+          <span className="size-9 rounded-full bg-accent text-accent-ink grid place-items-center font-display text-lg font-bold">{me?.username?.[0]?.toUpperCase() ?? ""}</span>
           <span className="min-w-0">
             <span className="block text-sm font-semibold truncate">{me?.username ?? ""}</span>
             <span className="block text-xs text-muted">Ajustes y avisos</span>

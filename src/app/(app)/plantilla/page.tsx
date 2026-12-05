@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { AnimatePresence, motion } from "motion/react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/client/api";
 import { useStore } from "@/lib/client/store";
 import type { Player } from "@/lib/client/types";
@@ -24,10 +24,22 @@ export default function Plantilla() {
 
 function Draft() {
   const { state, playerList, players, refresh, toast } = useStore();
-  const [picked, setPicked] = useState<string[]>(() => state!.squad.map((s) => s.playerId));
-  const [pos, setPos] = useState<Position>("GK");
+  // The draft survives reloads and tab switches: kept in localStorage until saved.
+  const key = `calcetto:draft:${state!.me?.id}`;
+  const stored = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem(key) ?? "null") as { picked: string[]; formation: string } | null;
+    } catch {
+      return null;
+    }
+  }, [key]);
+  const [picked, setPicked] = useState<string[]>(() => (state!.squad.length ? state!.squad.map((s) => s.playerId) : (stored?.picked ?? []).filter((id) => players.has(id))));
+  const [pos, setPos] = useState<Position>(() => POSITIONS.find((p) => picked.filter((id) => players.get(id)?.position === p).length < SQUAD_SHAPE[p]) ?? "GK");
   const [step, setStep] = useState<"pick" | "formation">("pick");
-  const [formation, setFormation] = useState(state!.me?.formation ?? "4-3-3");
+  const [formation, setFormation] = useState(stored?.formation ?? state!.me?.formation ?? "4-3-3");
+  useEffect(() => {
+    localStorage.setItem(key, JSON.stringify({ picked, formation }));
+  }, [key, picked, formation]);
   const [busy, setBusy] = useState(false);
   const pool = useMemo(() => playerList.filter((p) => p.position === pos), [playerList, pos]);
   const s = usePlayerSearch(pool);
@@ -54,6 +66,7 @@ function Draft() {
     setBusy(true);
     try {
       await api("/api/squad/draft", { body: { playerIds: picked, formation } });
+      localStorage.removeItem(key);
       toast("¡Plantilla lista! Ahora elige capitán.");
       await refresh();
     } catch (e) {
@@ -91,7 +104,7 @@ function Draft() {
             </div>
             <Glass className="p-3 sm:p-4">
               <SearchBar s={s} />
-              <div className="mt-2 flex flex-col gap-0.5 max-h-[56dvh] overflow-y-auto no-scrollbar -mx-1 px-1">
+              <div className="mt-2 flex flex-col gap-0.5 -mx-1 px-1">
                 {s.list.slice(0, 120).map((p) => {
                   const on = picked.includes(p.id);
                   return <PlayerRow key={p.id} p={p} selected={on} disabled={(!on && count(pos) >= SQUAD_SHAPE[pos]) || (locked.has(p.id) && !on)} onClick={() => toggle(p.id)} />;
@@ -217,8 +230,9 @@ function Team() {
 
   async function makeCaptain(id: string) {
     if (!e) return;
-    await mutate((s) => ({ ...s, captains: { ...s.captains, [e.number]: id } }), () => api("/api/squad/captain", { body: { playerId: id } })).catch(() => {});
-    toast("Capitán elegido: puntúa ×3");
+    await mutate((s) => ({ ...s, captains: { ...s.captains, [e.number]: id } }), () => api("/api/squad/captain", { body: { playerId: id } }))
+      .then(() => toast("Capitán elegido: puntúa ×3"))
+      .catch(() => {});
     setSel(null);
   }
 
@@ -326,6 +340,8 @@ function Team() {
 function PlayerSheet({ player, onClose, isStarter, isCaptain, canEdit, locked, onCaptain, onSwap }: { player: Player | null; onClose: () => void; isStarter: boolean; isCaptain: boolean; canEdit: boolean; locked: boolean; onCaptain: () => void; onSwap: () => void }) {
   const { teams, state, players, refresh, toast } = useStore();
   const [replacing, setReplacing] = useState(false);
+  const [incoming, setIncoming] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const p = player;
   const t = p ? teams.get(p.teamId) : null;
   const owners = p ? (state?.ownership.counts[p.id] ?? 0) : 0;
@@ -336,19 +352,27 @@ function PlayerSheet({ player, onClose, isStarter, isCaptain, canEdit, locked, o
   const canTransfer = canEdit && !locked && (state?.me?.freeTransfers || (state?.me?.signingCards ?? 0) > 0);
 
   async function doTransfer(inId: string) {
+    setBusy(true);
     try {
       await api("/api/squad/transfer", { body: { out: p!.id, in: inId } });
       toast(`Fichado: ${players.get(inId)?.name}`);
       await refresh();
       setReplacing(false);
+      setIncoming(null);
       onClose();
     } catch (e) {
       toast((e as Error).message, "error");
+    } finally {
+      setBusy(false);
     }
   }
+  const back = () => {
+    setReplacing(false);
+    setIncoming(null);
+  };
 
   return (
-    <Sheet open={!!p} onClose={() => { setReplacing(false); onClose(); }} wide={replacing}>
+    <Sheet open={!!p} onClose={() => { back(); onClose(); }} wide={replacing}>
       {p && !replacing && (
         <div className="pt-2">
           <div className="relative -mx-5 -mt-2 h-44 overflow-hidden" style={{ background: `radial-gradient(90% 120% at 30% 0%, #${t?.color ?? "333"}66, transparent 70%)` }}>
@@ -386,7 +410,7 @@ function PlayerSheet({ player, onClose, isStarter, isCaptain, canEdit, locked, o
               </Button>
             )}
             {canEdit && !locked && (
-              <Button variant="ghost" onClick={onSwap}><IconSwap className="size-4" /> {isStarter ? "Mandar al banquillo" : "Sacar de titular"}</Button>
+              <Button variant="ghost" onClick={onSwap}><IconSwap className="size-4" /> {isStarter ? "Mandar al banquillo" : "Meter de titular"}</Button>
             )}
             {canTransfer && (
               <Button variant="ghost" onClick={() => setReplacing(true)}>
@@ -403,9 +427,15 @@ function PlayerSheet({ player, onClose, isStarter, isCaptain, canEdit, locked, o
           <p className="text-sm text-muted mb-3">Solo {POSITION_LABEL[p.position as Position].toLowerCase()}s. {state?.me?.freeTransfers ? "Gratis hasta que juegues tu primera jornada." : "Gasta 1 fichaje."}</p>
           <SearchBar s={s} />
           <div className="mt-2 flex flex-col gap-0.5 max-h-[50dvh] overflow-y-auto no-scrollbar">
-            {s.list.slice(0, 80).map((x) => <PlayerRow key={x.id} p={x} disabled={state?.lockedPlayers.includes(x.id)} onClick={() => doTransfer(x.id)} />)}
+            {s.list.slice(0, 80).map((x) => <PlayerRow key={x.id} p={x} selected={incoming === x.id} disabled={state?.lockedPlayers.includes(x.id)} onClick={() => setIncoming(incoming === x.id ? null : x.id)} />)}
           </div>
-          <Button variant="quiet" className="mt-3 w-full" onClick={() => setReplacing(false)}>Volver</Button>
+          {/* Two steps: pick, then confirm. A stray tap while scrolling must not spend a fichaje. */}
+          <div className="mt-3 flex gap-2">
+            <Button variant="quiet" onClick={back}>Volver</Button>
+            <Button className="flex-1" disabled={!incoming} loading={busy} onClick={() => incoming && doTransfer(incoming)}>
+              {incoming ? `Fichar a ${players.get(incoming)?.shortName}${state?.me?.freeTransfers ? "" : " · 1 fichaje"}` : "Elige a quién fichar"}
+            </Button>
+          </div>
         </div>
       )}
     </Sheet>

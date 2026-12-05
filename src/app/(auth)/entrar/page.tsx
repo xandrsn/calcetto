@@ -28,7 +28,12 @@ function EntrarInner() {
     setBusy(true);
     setErr("");
     try {
-      await api("/api/auth/start", { body: { email, invite } });
+      const r = await api<{ dev?: boolean }>("/api/auth/start", { body: { email, invite } });
+      if (r.dev) {
+        router.replace("/");
+        router.refresh();
+        return;
+      }
       setStep("code");
       setCode("");
     } catch (x) {
@@ -63,7 +68,7 @@ function EntrarInner() {
               <h1 className="font-display text-[34px] leading-[1.02] font-semibold">Entra en la peña</h1>
               <p className="mt-2 text-sm text-muted">Te mandamos un código de 6 cifras a tu email. No hay contraseñas.</p>
               <label className="block mt-8 text-sm font-medium text-muted" htmlFor="email">Tu email</label>
-              <input id="email" type="email" inputMode="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="tu@email.com" className="mt-2 w-full h-12 rounded-xl bg-black/20 ring-1 ring-inset ring-white/10 px-4 text-[16px] outline-none placeholder:text-faint focus:ring-2 focus:ring-accent/70 transition" />
+              <input id="email" type={process.env.NODE_ENV === "production" ? "email" : "text"} inputMode="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="tu@email.com" className="mt-2 w-full h-12 rounded-xl bg-black/20 ring-1 ring-inset ring-white/10 px-4 text-[16px] outline-none placeholder:text-faint focus:ring-2 focus:ring-accent/70 transition" />
               <AnimatePresence>
                 {needInvite && (
                   <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">

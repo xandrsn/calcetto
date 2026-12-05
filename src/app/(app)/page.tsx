@@ -71,6 +71,8 @@ export default function Home() {
         {stepIdx >= 0 && <PhaseTrack idx={stepIdx} />}
       </section>
 
+      {state.live && e && state.live.number !== e.number && <LiveCard />}
+
       <div className="grid sm:grid-cols-[1.1fr_1fr] gap-4">
         <Glass className="p-5">
           <SectionTitle>{pending.length ? "Te falta" : "Todo listo"}</SectionTitle>
@@ -110,14 +112,14 @@ export default function Home() {
 
       <section>
         <SectionTitle action={<Link href="/clasificacion" className="text-sm text-muted hover:text-fg transition-colors">Ver entera</Link>}>La peña</SectionTitle>
-        <Glass className="px-5 py-1">
+        <div className="ruled py-1">
           <ol>
             {state.standings.slice(0, 5).map((s, i) => {
               const mine = s.userId === state.me?.id;
               return (
                 <li key={s.userId}>
                   <Link href={`/rival/${s.userId}`} className="flex items-center gap-4 py-3 border-t border-line first:border-0 group">
-                    <span className={clsx("w-5 text-right tabular text-sm", i === 0 ? "text-gold font-semibold" : "text-faint")}>{i + 1}</span>
+                    <span className={clsx("w-5 text-right tabular text-sm", i === 0 ? "text-fg font-semibold" : "text-faint")}>{i + 1}</span>
                     <span className={clsx("flex-1 truncate group-hover:text-fg transition-colors", mine ? "font-semibold" : "text-fg/90")}>
                       {s.username}
                       {mine && <span className="ml-2 text-xs text-muted font-normal">tú</span>}
@@ -128,13 +130,13 @@ export default function Home() {
               );
             })}
           </ol>
-        </Glass>
+        </div>
       </section>
 
       {(liveFx.length > 0 || fx.length > 0) && (
         <section>
           <SectionTitle action={<Link href="/jornada" className="text-sm text-muted hover:text-fg transition-colors">Quiniela</Link>}>Partidos de la jornada {liveFx.length ? state.live!.number : e?.number}</SectionTitle>
-          <Glass className="px-5 py-1 grid sm:grid-cols-2 sm:gap-x-8">
+          <div className="ruled py-1 grid sm:grid-cols-2 sm:gap-x-8">
             {(liveFx.length ? liveFx : fx).map((f) => {
               const h = teams.get(f.homeId), a = teams.get(f.awayId);
               const played = f.homeScore != null;
@@ -165,10 +167,42 @@ export default function Home() {
                 </div>
               );
             })}
-          </Glass>
+          </div>
         </section>
       )}
     </Page>
+  );
+}
+
+/** The matchday being played right now, while the headline talks about the next one. */
+function LiveCard() {
+  const { state, players } = useStore();
+  const st = state!;
+  const l = st.live!;
+  const fx = st.fixtures.filter((f) => f.matchday === l.number);
+  const finished = fx.filter((f) => f.status === "finished").length;
+  const playing = fx.filter((f) => f.status === "live").length;
+  const ratings = new Map(st.liveStats.map((r) => [r.playerId, r.ratingOverride ?? r.rating]));
+  const cap = st.liveLineup?.captain ? players.get(st.liveLineup.captain) : undefined;
+  const capRating = cap ? ratings.get(cap.id) : undefined;
+  const rated = (st.liveLineup?.starters ?? []).filter((id) => ratings.get(id) != null).length;
+  return (
+    <Link href="/plantilla" className="group block">
+      <Glass className="p-5 flex items-center gap-4">
+        <span className="relative grid place-items-center size-10 shrink-0">
+          <span className="absolute inset-0 rounded-full bg-good/15" />
+          <span className="size-2.5 rounded-full bg-good animate-pulse" />
+        </span>
+        <div className="flex-1 min-w-0">
+          <p className="font-display text-xl font-semibold leading-tight">Jornada {l.number} en juego</p>
+          <p className="text-sm text-muted mt-0.5">
+            {finished} de {fx.length} partidos terminados{playing ? `, ${playing} en directo` : ""}.{" "}
+            {st.liveLineup ? (cap ? <>Tu capitán, {cap.shortName}, {capRating != null ? <>lleva un <span className="text-fg font-semibold tabular">{capRating.toFixed(1)}</span></> : "aún no ha jugado"}.</> : `${rated} de ${st.liveLineup.starters.length} titulares con nota.`) : "No tenías equipo en esta jornada."}
+          </p>
+        </div>
+        <IconChevron className="size-4 text-faint transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-fg" />
+      </Glass>
+    </Link>
   );
 }
 
@@ -179,7 +213,7 @@ function PhaseTrack({ idx }: { idx: number }) {
       <div className="relative h-[3px] rounded-full bg-white/10">
         <motion.div className="absolute inset-y-0 left-0 rounded-full bg-accent" initial={false} animate={{ width: `${((idx + 0.5) / STEPS.length) * 100}%` }} transition={spring} />
       </div>
-      <div className="mt-2.5 grid grid-cols-4 text-xs">
+      <div className="mt-2.5 grid grid-cols-4 text-xs text-center">
         {STEPS.map((s, i) => (
           <span key={s.key} className={clsx("transition-colors", i === idx ? "text-fg font-semibold" : i < idx ? "text-muted" : "text-faint")}>{s.label}</span>
         ))}

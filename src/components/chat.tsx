@@ -20,8 +20,11 @@ export function ChatPanel({ full }: { full?: boolean }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [acts, setActs] = useState<Act[]>([]);
   const [text, setText] = useState("");
+  // Optimistic: the bubble shows at once; on failure it stays, marked, with a retry.
+  const [outbox, setOutbox] = useState<{ key: number; text: string; failed?: boolean }[]>([]);
   const endRef = useRef<HTMLDivElement>(null);
   const last = useRef(0);
+  const seq = useRef(0);
   const names = new Map((state?.users ?? []).map((u) => [u.id, u.username ?? "?"]));
   const meId = state?.me?.id;
 
@@ -48,22 +51,31 @@ export function ChatPanel({ full }: { full?: boolean }) {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [msgs.length, tab]);
+  }, [msgs.length, outbox.length, tab]);
 
-  async function send(e: React.FormEvent) {
+  async function deliver(key: number, t: string) {
+    setOutbox((o) => o.map((x) => (x.key === key ? { ...x, failed: false } : x)));
+    try {
+      const m = await api<Msg>("/api/chat", { body: { text: t } });
+      last.current = Math.max(last.current, m.id);
+      setMsgs((x) => (x.some((y) => y.id === m.id) ? x : [...x, m]));
+      setOutbox((o) => o.filter((x) => x.key !== key));
+    } catch {
+      setOutbox((o) => o.map((x) => (x.key === key ? { ...x, failed: true } : x)));
+    }
+  }
+  function send(e: React.FormEvent) {
     e.preventDefault();
     const t = text.trim();
     if (!t) return;
     setText("");
-    const m = await api<Msg>("/api/chat", { body: { text: t } }).catch(() => null);
-    if (m) {
-      last.current = Math.max(last.current, m.id);
-      setMsgs((x) => [...x, m]);
-    }
+    const key = ++seq.current;
+    setOutbox((o) => [...o, { key, text: t }]);
+    deliver(key, t);
   }
 
   const highlight = (t: string) =>
-    t.split(/(@[\p{L}\p{N}_.-]{2,20})/gu).map((part, i) => (part.startsWith("@") ? <span key={i} className="text-gold font-medium">{part}</span> : part));
+    t.split(/(@[\p{L}\p{N}_.-]{2,20})/gu).map((part, i) => (part.startsWith("@") ? <span key={i} className="font-semibold underline decoration-fg/40 underline-offset-2">{part}</span> : part));
 
   return (
     <div className={clsx("flex flex-col min-h-0", full ? "h-[calc(100dvh-220px)]" : "h-full")}>
@@ -78,18 +90,31 @@ export function ChatPanel({ full }: { full?: boolean }) {
               {msgs.map((m, i) => {
                 const mine = m.userId === meId;
                 const first = i === 0 || msgs[i - 1].userId !== m.userId;
+                const next = msgs[i + 1];
+                // One time per run of messages, not under every bubble.
+                const stamp = !next || next.userId !== m.userId || new Date(next.createdAt).getTime() - new Date(m.createdAt).getTime() > 10 * 60_000;
                 return (
                   <motion.li key={m.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className={clsx("flex flex-col max-w-[85%]", mine ? "self-end items-end" : "self-start items-start")}>
                     {first && !mine && <span className="text-[11px] text-muted px-2 mt-2 mb-0.5">{names.get(m.userId)}</span>}
                     <span className={clsx("px-3.5 py-2 rounded-[18px] text-[14.5px] leading-snug break-words", mine ? "bg-accent text-accent-ink rounded-br-md" : "bg-white/[0.07] rounded-bl-md")}>
                       {mine ? m.text : highlight(m.text)}
                     </span>
-                    <span className="text-[10px] text-faint px-2 mt-0.5">{fmtTime(m.createdAt)}</span>
+                    {stamp && <span className="text-[11px] text-muted px-2 mt-0.5 mb-1">{fmtTime(m.createdAt)}</span>}
                   </motion.li>
                 );
               })}
+              {outbox.map((o) => (
+                <motion.li key={`o${o.key}`} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col max-w-[85%] self-end items-end">
+                  <span className={clsx("px-3.5 py-2 rounded-[18px] rounded-br-md text-[14.5px] leading-snug break-words bg-accent text-accent-ink transition-opacity", !o.failed && "opacity-60")}>{o.text}</span>
+                  {o.failed ? (
+                    <button onClick={() => deliver(o.key, o.text)} className="text-[12px] text-[#ff968e] px-2 py-1">No enviado · Reintentar</button>
+                  ) : (
+                    <span className="text-[11px] text-muted px-2 mt-0.5 mb-1">Enviando…</span>
+                  )}
+                </motion.li>
+              ))}
             </AnimatePresence>
-            {!msgs.length && <li className="text-sm text-muted text-center py-10">Aún no hay mensajes. Rompe el hielo.</li>}
+            {!msgs.length && !outbox.length && <li className="text-sm text-muted text-center py-10">Aún no hay mensajes. Rompe el hielo.</li>}
             <div ref={endRef} />
           </ul>
         ) : (
@@ -110,8 +135,8 @@ export function ChatPanel({ full }: { full?: boolean }) {
       {tab === "chat" && (
         <form onSubmit={send} className="p-3 pt-2">
           <div className="flex items-center gap-2 rounded-2xl bg-white/[0.06] border border-white/10 pl-4 pr-1.5 focus-within:border-accent/50 transition">
-            <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="Escribe… usa @nombre para avisar" className="flex-1 h-11 bg-transparent outline-none text-[15px] min-w-0" />
-            <button type="submit" disabled={!text.trim()} aria-label="Enviar" className="size-9 grid place-items-center rounded-xl bg-accent text-accent-ink disabled:opacity-30 transition">
+            <input value={text} onChange={(e) => setText(e.target.value)} maxLength={500} placeholder="Escribe… usa @nombre para avisar" className="flex-1 h-11 bg-transparent outline-none text-[16px] min-w-0" />
+            <button type="submit" disabled={!text.trim()} aria-label="Enviar" className="size-10 grid place-items-center rounded-xl bg-accent text-accent-ink disabled:opacity-30 transition">
               <IconSend className="size-[18px]" />
             </button>
           </div>

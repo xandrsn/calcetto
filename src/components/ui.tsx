@@ -23,7 +23,7 @@ export function Button({
   loading,
   children,
   ...rest
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "quiet" | "danger"; size?: "sm" | "md" | "lg"; loading?: boolean }) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "quiet" | "danger" | "red"; size?: "sm" | "md" | "lg"; loading?: boolean }) {
   return (
     <motion.button
       whileTap={{ scale: 0.97 }}
@@ -36,7 +36,8 @@ export function Button({
         variant === "primary" && "bg-accent text-accent-ink hover:bg-white shadow-[inset_0_-2px_0_rgb(15_38_25/0.12)]",
         variant === "ghost" && "bg-white/[0.06] text-fg ring-1 ring-inset ring-white/10 hover:bg-white/[0.1]",
         variant === "quiet" && "text-muted hover:text-fg hover:bg-white/[0.06]",
-        variant === "danger" && "bg-bad/15 text-bad border border-bad/30 hover:bg-bad/20",
+        variant === "danger" && "bg-bad/15 text-[#ff968e] border border-bad/30 hover:bg-bad/20",
+        variant === "red" && "bg-bad text-white hover:bg-[#f0554c] shadow-[inset_0_-2px_0_rgb(0_0_0/0.15)]",
         className,
       )}
       {...(rest as React.ComponentProps<typeof motion.button>)}
@@ -55,7 +56,7 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
   return (
     <div className={clsx("inline-flex rounded-[14px] p-1 gap-0.5 bg-black/20 ring-1 ring-inset ring-white/[0.07]", className)} role="tablist">
       {options.map((o) => (
-        <button key={o.value} role="tab" aria-selected={o.value === value} onClick={() => onChange(o.value)} className={clsx("relative h-9 px-3.5 rounded-[10px] text-sm font-medium transition-colors duration-200", o.value === value ? "text-accent-ink" : "text-muted hover:text-fg")}>
+        <button key={o.value} role="tab" aria-selected={o.value === value} onClick={() => onChange(o.value)} className={clsx("relative h-10 px-3.5 rounded-[10px] text-sm font-medium transition-colors duration-200", o.value === value ? "text-accent-ink" : "text-muted hover:text-fg")}>
           {o.value === value && <motion.span layoutId={layoutId} transition={spring} className="absolute inset-0 rounded-[10px] bg-accent" />}
           <span className="relative">{o.label}</span>
         </button>

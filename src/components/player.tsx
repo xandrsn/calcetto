@@ -47,8 +47,9 @@ export function Crest({ team, size = 20, className }: { team?: Team | null; size
 }
 
 export const POS_TONE: Record<string, string> = {
-  GK: "text-[#f6c26b]",
-  DEF: "text-[#7cc4ff]",
-  MID: "text-[#9be89f]",
-  FWD: "text-[#ff8f7a]",
+  // One chalk tone: yellow and red are the referee's, not the positions'.
+  GK: "text-fg/80",
+  DEF: "text-fg/80",
+  MID: "text-fg/80",
+  FWD: "text-fg/80",
 };
