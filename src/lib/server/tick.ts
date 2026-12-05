@@ -6,6 +6,7 @@ import { betPayouts, freePlayers, quinielaPoints, resolveDay, scorePlayers, vali
 import { round2, signOf, POSITIONS, SEASON_PICK_PTS, type Sign } from "@/lib/game/rules";
 import { autoAnswer } from "@/lib/game/bets";
 import { HOUR, RESOLVE_GRACE } from "@/lib/game/schedule";
+import { retiredIn } from "./league";
 import { ingestStats, kvGet, kvSet, syncSchedule, syncRosters, syncPhotos, refreshOfficialRounds, type ScheduleChange } from "./sync";
 import { notifyUsers, fmtWhen, rows, appUrl, esc } from "./notify";
 
@@ -15,16 +16,33 @@ const log = (s: string) => console.log(`[tick] ${s}`);
 
 // ── Shared loaders ──────────────────────────────────────────────────────────
 
+/** Managers who finished sign-up and play in a league. */
 export async function activePlayers(db: DB) {
-  return db.select().from(S.users).where(isNotNull(S.users.username));
+  return db.select().from(S.users).where(and(isNotNull(S.users.username), isNotNull(S.users.leagueId)));
+}
+
+/** userId → leagueId for everyone playing. */
+async function leagueMap(db: DB) {
+  return new Map((await activePlayers(db)).map((u) => [u.id, u.leagueId!]));
+}
+
+/** Split a list of users into their leagues. */
+function byLeague(userIds: string[], lg: Map<string, string>) {
+  const out = new Map<string, string[]>();
+  for (const u of userIds) {
+    const l = lg.get(u);
+    if (!l) continue;
+    out.set(l, [...(out.get(l) ?? []), u]);
+  }
+  return out;
 }
 
 async function teamNames(db: DB) {
   return new Map((await db.select().from(S.teams)).map((t) => [t.id, t]));
 }
 
-export async function standings(db: DB) {
-  const us = await activePlayers(db);
+export async function standings(db: DB, leagueId?: string) {
+  const us = (await activePlayers(db)).filter((u) => !leagueId || u.leagueId === leagueId);
   const sums = await db
     .select({ userId: S.matchdayScores.userId, total: sql<number>`coalesce(sum(${S.matchdayScores.total}),0)::float` })
     .from(S.matchdayScores)
@@ -58,10 +76,9 @@ async function contextFor(db: DB, md: number) {
   const snaps = await db.select().from(S.lineupSnapshots).where(eq(S.lineupSnapshots.matchday, md));
   const lineups: Record<string, Lineup> = {};
   for (const s of snaps) lineups[s.userId] = { players: [...s.starters, ...s.bench], captain: s.captain };
-  const allPlayers = await db.select({ id: S.players.id, position: S.players.position, retired: S.players.retired, retiredMatchday: S.players.retiredMatchday }).from(S.players);
+  const allPlayers = await db.select({ id: S.players.id, position: S.players.position }).from(S.players);
   const positions = Object.fromEntries(allPlayers.map((p) => [p.id, p.position]));
-  // A player retired by RETIRADA scores 0 from the matchday *after* the card.
-  const retired = new Set(allPlayers.filter((p) => p.retired && (p.retiredMatchday ?? 0) < md).map((p) => p.id));
+  const retired = new Set<string>(); // filled per league by forLeague()
   const prior = await db
     .select({ id: S.playerStats.playerId, goals: sql<number>`coalesce(sum(${S.playerStats.goals}),0)::int` })
     .from(S.playerStats)
@@ -75,6 +92,21 @@ async function contextFor(db: DB, md: number) {
   return { lineups, positions, retired, priorGoals, cards: applied, cardRows };
 }
 
+type Ctx = Awaited<ReturnType<typeof contextFor>>;
+
+/** The slice of a matchday context that belongs to one league. */
+async function forLeague(db: DB, ctx: Ctx, md: number, leagueId: string, members: string[]): Promise<Ctx> {
+  const set = new Set(members);
+  return {
+    ...ctx,
+    lineups: Object.fromEntries(Object.entries(ctx.lineups).filter(([u]) => set.has(u))),
+    cards: ctx.cards.filter((c) => set.has(c.userId)),
+    cardRows: ctx.cardRows.filter((c) => set.has(c.userId)),
+    // A player retired by RETIRADA scores 0 from the matchday *after* the card.
+    retired: await retiredIn(db, leagueId, md),
+  };
+}
+
 async function participants(db: DB, md: number, fixtureIds: string[]) {
   const ids = new Set<string>();
   for (const s of await db.select({ u: S.lineupSnapshots.userId }).from(S.lineupSnapshots).where(eq(S.lineupSnapshots.matchday, md))) ids.add(s.u);
@@ -84,8 +116,8 @@ async function participants(db: DB, md: number, fixtureIds: string[]) {
   return [...ids];
 }
 
-async function activity(db: DB, kind: string, message: string, userId: string | null = null, meta?: Record<string, unknown>) {
-  await db.insert(S.activity).values({ kind, message, userId, meta });
+async function activity(db: DB, kind: string, message: string, userId: string | null = null, meta?: Record<string, unknown>, leagueId: string | null = null) {
+  await db.insert(S.activity).values({ kind, message, userId, meta, leagueId });
 }
 
 // ── Phase transitions ───────────────────────────────────────────────────────
@@ -165,7 +197,7 @@ async function lockMatchday(db: DB, m: typeof S.matchdays.$inferSelect) {
     const label = `${names.get(c.userId) ?? "?"} · ${CARDS[c.type]?.name}${c.targetPlayerId ? ` → ${pl.get(c.targetPlayerId) ?? ""}` : ""}`;
     const res = o === "applied" ? (CARDS[c.type]?.short ?? "") : o === "blocked:captain" ? "Bloqueada (capitán)" : o === "blocked:shield" ? "Bloqueada (escudo)" : "Sin efecto (límite)";
     incoming.set(c.targetUserId, [...(incoming.get(c.targetUserId) ?? []), [label, res]]);
-    await activity(db, "card", `${names.get(c.userId)} jugó ${CARDS[c.type]?.name} contra ${names.get(c.targetUserId)}`, c.userId, { card: c.type, outcome: o });
+    await activity(db, "card", `${names.get(c.userId)} jugó ${CARDS[c.type]?.name} contra ${names.get(c.targetUserId)}`, c.userId, { card: c.type, outcome: o }, us.find((u) => u.id === c.userId)?.leagueId ?? null);
   }
   await notifyUsers(db, {
     pref: "attacks",
@@ -203,6 +235,7 @@ async function settleBets(db: DB, appliedFx: Fx[]) {
   if (!open.length) return {};
   const sr = await db.select({ fixtureId: S.playerStats.fixtureId, yellow: S.playerStats.yellow, red: S.playerStats.red }).from(S.playerStats).where(inArray(S.playerStats.fixtureId, ids));
   const ct = cardTotals(appliedFx, sr);
+  const lg = await leagueMap(db);
   const byId = new Map(appliedFx.map((f) => [f.id, f]));
   const out: Record<string, number> = {};
   for (const b of open) {
@@ -210,7 +243,13 @@ async function settleBets(db: DB, appliedFx: Fx[]) {
     const answer = b.answer ?? (f.homeScore != null && f.awayScore != null ? autoAnswer(b.kind, { homeScore: f.homeScore, awayScore: f.awayScore, ...ct.get(f.id)! }) : null);
     if (!answer) continue; // custom bet waiting for the admin
     const picks = await db.select().from(S.betPicks).where(eq(S.betPicks.betId, b.id));
-    for (const [u, v] of Object.entries(betPayouts(picks, answer))) out[u] = round2((out[u] ?? 0) + v);
+    // Each league has its own pot: only its members' picks go in it.
+    const groups = new Map<string, typeof picks>();
+    for (const p of picks) {
+      const l = lg.get(p.userId);
+      if (l) groups.set(l, [...(groups.get(l) ?? []), p]);
+    }
+    for (const g of groups.values()) for (const [u, v] of Object.entries(betPayouts(g, answer))) out[u] = round2((out[u] ?? 0) + v);
     await db.update(S.bets).set({ answer, resolvedAt: new Date() }).where(eq(S.bets.id, b.id));
   }
   return out;
@@ -238,13 +277,26 @@ async function resolveMain(db: DB, m: typeof S.matchdays.$inferSelect, rng: () =
   const ready = fx.filter((f) => f.status === "finished" && f.statsIngestedAt);
   const readyIds = new Set(ready.map((f) => f.id));
   const pending = pendingOf(fx, readyIds);
-  const ctx = await contextFor(db, m.number);
-  const userIds = await participants(db, m.number, fx.map((f) => f.id));
+  const allCtx = await contextFor(db, m.number);
+  const lg = await leagueMap(db);
+  const userIds = (await participants(db, m.number, fx.map((f) => f.id))).filter((u) => lg.has(u));
   const stats = await statsFor(db, ready.map((f) => f.id));
-  const ps = scorePlayers({ users: userIds, ...ctx }, stats, { pitchInvaderPool: freePlayers(stats, ctx.lineups), rng });
   const bets = await settleBets(db, ready);
   const quiniela = await quinielaFor(db, userIds, ready, pending.length === 0);
-  const day = resolveDay({ users: userIds, squad: ps.squad, cardPts: ps.cards, bets, quiniela, cards: ctx.cards });
+  // Ownership %, the pitch-invader pool and El Chiringuito only make sense inside one league.
+  const ps = { squad: {} as Record<string, number>, cards: {} as Record<string, number>, contributions: {} as Record<string, Record<string, number>>, notes: {} as Record<string, string[]> };
+  const day = { totals: {} as ReturnType<typeof resolveDay>["totals"], pctFactor: {} as Record<string, number> };
+  const leagueRank = new Map<string, string[]>();
+  const leagueCards: typeof allCtx.cards = [];
+  for (const [leagueId, members] of byLeague(userIds, lg)) {
+    const ctx = await forLeague(db, allCtx, m.number, leagueId, members);
+    const p = scorePlayers({ users: members, ...ctx }, stats, { pitchInvaderPool: freePlayers(stats, ctx.lineups), rng });
+    const d = resolveDay({ users: members, squad: p.squad, cardPts: p.cards, bets, quiniela, cards: ctx.cards });
+    Object.assign(ps.squad, p.squad); Object.assign(ps.cards, p.cards); Object.assign(ps.contributions, p.contributions); Object.assign(ps.notes, p.notes);
+    Object.assign(day.totals, d.totals); Object.assign(day.pctFactor, d.pctFactor);
+    leagueRank.set(leagueId, [...members].sort((a, b) => d.totals[b].total - d.totals[a].total));
+    leagueCards.push(...ctx.cards);
+  }
 
   for (const u of userIds) {
     const t = day.totals[u];
@@ -257,9 +309,9 @@ async function resolveMain(db: DB, m: typeof S.matchdays.$inferSelect, rng: () =
   if (ready.length) await db.update(S.fixtures).set({ appliedAt: new Date() }).where(inArray(S.fixtures.id, ready.map((f) => f.id)));
 
   // Permanent / utility effects.
-  for (const c of ctx.cards) {
-    if (c.type === "retirada" && c.targetPlayerId) {
-      await db.update(S.players).set({ retired: true, retiredBy: c.userId, retiredMatchday: m.number }).where(and(eq(S.players.id, c.targetPlayerId), eq(S.players.retired, false)));
+  for (const c of leagueCards) {
+    if (c.type === "retirada" && c.targetPlayerId && lg.get(c.userId)) {
+      await db.insert(S.leagueRetired).values({ leagueId: lg.get(c.userId)!, playerId: c.targetPlayerId, byUser: c.userId, matchday: m.number }).onConflictDoNothing();
     }
     if (c.type === "sub_extra" || c.type === "jeque") {
       await db.update(S.users).set({ signingCards: sql`${S.users.signingCards} + 1` }).where(eq(S.users.id, c.userId));
@@ -269,10 +321,20 @@ async function resolveMain(db: DB, m: typeof S.matchdays.$inferSelect, rng: () =
   await db.update(S.matchdays).set({ resolvedAt: new Date(), closedAt: closed ? new Date() : null }).where(eq(S.matchdays.number, m.number));
 
   const names = new Map((await activePlayers(db)).map((u) => [u.id, u.username!]));
-  const ranked = [...userIds].sort((a, b) => day.totals[b].total - day.totals[a].total);
-  if (ranked.length) await activity(db, "resolved", `Jornada ${m.number} resuelta. Ganador: ${names.get(ranked[0])} (${Math.round(day.totals[ranked[0]].total)} pts)`, ranked[0]);
-  const table = await standings(db);
+  const tables = new Map<string, Awaited<ReturnType<typeof standings>>>();
+  for (const [leagueId, ranked] of leagueRank) {
+    if (ranked.length) await activity(db, "resolved", `Jornada ${m.number} resuelta. Ganador: ${names.get(ranked[0])} (${Math.round(day.totals[ranked[0]].total)} pts)`, ranked[0], undefined, leagueId);
+    tables.set(leagueId, await standings(db, leagueId));
+  }
   const teamsById = await teamNames(db);
+  // Attacks received go inside the results email instead of a separate one.
+  const plNames = new Map((await db.select({ id: S.players.id, name: S.players.shortName }).from(S.players)).map((p) => [p.id, p.name]));
+  const against = new Map<string, [string, string][]>();
+  for (const c of allCtx.cardRows) {
+    if (!c.targetUserId || CARDS[c.type]?.category !== "attack") continue;
+    const res = c.outcome === "applied" ? (CARDS[c.type]?.short ?? "") : c.outcome === "blocked:captain" ? "Bloqueada por tu capitán" : c.outcome === "blocked:shield" ? "Bloqueada por tu escudo" : "Sin efecto";
+    against.set(c.targetUserId, [...(against.get(c.targetUserId) ?? []), [`${names.get(c.userId) ?? "?"}: ${CARDS[c.type]?.name}${c.targetPlayerId ? ` a ${plNames.get(c.targetPlayerId) ?? ""}` : ""}`, res]]);
+  }
   const pendingLabel = pending.map((f) => `${teamsById.get(f.homeId)?.short ?? "?"}–${teamsById.get(f.awayId)?.short ?? "?"}`).join(", ");
   await notifyUsers(db, {
     pref: "results",
@@ -280,8 +342,8 @@ async function resolveMain(db: DB, m: typeof S.matchdays.$inferSelect, rng: () =
     userIds,
     build: (u) => {
       const t = day.totals[u.id];
-      const pos = ranked.indexOf(u.id) + 1;
-      const overall = table.findIndex((r) => r.userId === u.id) + 1;
+      const pos = (leagueRank.get(u.leagueId ?? "") ?? []).indexOf(u.id) + 1;
+      const overall = (tables.get(u.leagueId ?? "") ?? []).findIndex((r) => r.userId === u.id) + 1;
       return {
         subject: `Jornada ${m.number}: ${Math.round(t.total)} puntos (${pos}º)`,
         title: `Has sumado ${Math.round(t.total)} puntos`,
@@ -295,6 +357,7 @@ async function resolveMain(db: DB, m: typeof S.matchdays.$inferSelect, rng: () =
             ["Cartas", fmt(t.cards)],
             ...(t.ffp ? [["El Chiringuito", fmt(t.ffp)] as [string, string]] : []),
           ]) +
+          (against.get(u.id)?.length ? `Cartas que te jugaron:${rows(against.get(u.id)!)}` : "") +
           (pending.length ? `Quedan partidos aplazados (${esc(pendingLabel)}). Sus puntos se sumarán a esta jornada cuando se jueguen.` : ""),
         cta: { label: "Ver la clasificación", href: `${appUrl()}/clasificacion` },
       };
@@ -321,10 +384,16 @@ async function applyLate(db: DB, m: typeof S.matchdays.$inferSelect) {
     }
     return;
   }
-  const ctx = await contextFor(db, m.number);
-  const userIds = await participants(db, m.number, fx.map((f) => f.id));
+  const allCtx = await contextFor(db, m.number);
+  const lg = await leagueMap(db);
+  const userIds = (await participants(db, m.number, fx.map((f) => f.id))).filter((u) => lg.has(u));
   const stats = await statsFor(db, fresh.map((f) => f.id));
-  const ps = scorePlayers({ users: userIds, ...ctx }, stats);
+  const ps = { squad: {} as Record<string, number>, cards: {} as Record<string, number>, contributions: {} as Record<string, Record<string, number>>, notes: {} as Record<string, string[]> };
+  for (const [leagueId, members] of byLeague(userIds, lg)) {
+    const ctx = await forLeague(db, allCtx, m.number, leagueId, members);
+    const p = scorePlayers({ users: members, ...ctx }, stats);
+    Object.assign(ps.squad, p.squad); Object.assign(ps.cards, p.cards); Object.assign(ps.contributions, p.contributions); Object.assign(ps.notes, p.notes);
+  }
   const quiniela = await quinielaFor(db, userIds, appliedNow, pending.length === 0);
   const existing = new Map((await db.select().from(S.matchdayScores).where(eq(S.matchdayScores.matchday, m.number))).map((r) => [r.userId, r]));
   const deltas = new Map<string, number>();
@@ -359,7 +428,8 @@ async function applyLate(db: DB, m: typeof S.matchdays.$inferSelect) {
   await notifyUsers(db, {
     pref: "results",
     key: `late:${m.number}:${fresh.map((f) => f.id).sort().join(",") || "bets"}:${Date.now() - (Date.now() % HOUR)}`,
-    userIds: [...deltas].filter(([, d]) => Math.abs(d) >= 1).map(([u]) => u),
+    // Only worth an email when it really moves you; small changes just show in the app.
+    userIds: [...deltas].filter(([, d]) => Math.abs(d) >= 50).map(([u]) => u),
     build: (u) => ({
       subject: `Jornada ${m.number}: ajuste de ${fmt(deltas.get(u.id)!)} puntos`,
       title: "Puntos de un partido pendiente",
@@ -417,6 +487,10 @@ async function announceScheduleChanges(db: DB, changes: ScheduleChange[], window
   });
   for (const w of windowMoves) lines.push([`J${w.matchday} · nuevo cierre de alineaciones`, fmtWhen(w.to)]);
   for (const [a, b] of lines) await activity(db, "schedule", `${a}: ${b}`);
+  // Moved fixtures are news for the feed; an email only when a closing time you
+  // have to plan around changes (matchdays not locked yet).
+  const lockMoves = windowMoves.filter((w) => !mds.get(w.matchday)?.lockedAt);
+  if (!lockMoves.length) return;
   const key = `schedule:${lines.map((l) => l.join("=")).join("|")}`.slice(0, 400);
   await notifyUsers(db, {
     pref: "schedule",

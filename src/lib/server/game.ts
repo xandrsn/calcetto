@@ -4,6 +4,7 @@ import { schema as S } from "@/lib/db";
 import { CARDS } from "@/lib/game/cards";
 import { FORMATIONS, POSITIONS, SQUAD_SHAPE, SQUAD_SIZE, parseFormation, ownershipPct } from "@/lib/game/rules";
 import { canEditTeam, canPick, canPlayCards, editableMatchday, liveMatchday, phaseOf } from "@/lib/game/schedule";
+import { leagueMembers, retiredIn } from "./league";
 import { dealPacks, standings } from "./tick";
 
 export class GameError extends Error {
@@ -83,7 +84,9 @@ export async function draftSquad(db: DB, userId: string, ids: string[], formatio
   const md = incomplete ? editable : await ensureTeamEditable(db, now);
   if (await hasPlayedAMatchday(db, userId)) throw new GameError("use_transfers");
   const ps = await db.select().from(S.players).where(inArray(S.players.id, ids.length ? ids : ["-"]));
-  if (ps.some((p) => p.retired || !p.active)) throw new GameError("player_unavailable");
+  const lg = await leagueOf(db, userId);
+  const gone = lg ? await retiredIn(db, lg) : new Set<string>();
+  if (ps.some((p) => gone.has(p.id) || !p.active)) throw new GameError("player_unavailable");
   const pos = new Map(ps.map((p) => [p.id, p.position]));
   checkShape(ids, pos);
   const locked = await lockedPlayers(db, md?.number ?? null, now);
@@ -150,7 +153,8 @@ export async function transfer(db: DB, userId: string, outId: string, inId: stri
     db.select().from(S.players).where(eq(S.players.id, outId)),
     db.select().from(S.players).where(eq(S.players.id, inId)),
   ]);
-  if (!b[0] || !b[0].active || b[0].retired) throw new GameError("player_unavailable");
+  const lg = await leagueOf(db, userId);
+  if (!b[0] || !b[0].active || (lg && (await retiredIn(db, lg)).has(inId))) throw new GameError("player_unavailable");
   if (a[0]?.position !== b[0].position) throw new GameError("same_position_only");
   const locked = await lockedPlayers(db, md?.number ?? null, now);
   if (locked.has(outId) || locked.has(inId)) throw new GameError("player_locked", 423);
@@ -205,7 +209,7 @@ export async function playCard(db: DB, userId: string, cardId: number, target: {
   } else if (def.target === "rival" || def.target === "rivalPlayer") {
     if (!target.userId || target.userId === userId) throw new GameError("pick_rival");
     const [rival] = await db.select().from(S.users).where(eq(S.users.id, target.userId));
-    if (!rival?.username) throw new GameError("pick_rival");
+    if (!rival?.username || !rival.leagueId || rival.leagueId !== (await leagueOf(db, userId))) throw new GameError("pick_rival");
     targetUserId = rival.id;
     if (def.target === "rivalPlayer") {
       const [rp] = await db.select().from(S.squadPlayers).where(and(eq(S.squadPlayers.userId, rival.id), eq(S.squadPlayers.playerId, target.playerId ?? "")));
@@ -222,11 +226,28 @@ export async function playCard(db: DB, userId: string, cardId: number, target: {
   return res[0];
 }
 
+/** The league a manager plays in (null until they create or join one). */
+async function leagueOf(db: DB, userId: string) {
+  const [u] = await db.select({ leagueId: S.users.leagueId }).from(S.users).where(eq(S.users.id, userId));
+  return u?.leagueId ?? null;
+}
+
 // ── Read models ─────────────────────────────────────────────────────────────
 
-export async function ownership(db: DB) {
-  const rows = await db.select({ id: S.squadPlayers.playerId, n: sql<number>`count(*)::int` }).from(S.squadPlayers).groupBy(S.squadPlayers.playerId);
-  const [{ users }] = await db.select({ users: sql<number>`count(distinct ${S.squadPlayers.userId})::int` }).from(S.squadPlayers);
+/** How many managers in this league own each player (drives the % you keep). */
+export async function ownership(db: DB, leagueId: string | null) {
+  if (!leagueId) return { counts: {} as Record<string, number>, users: 0 };
+  const rows = await db
+    .select({ id: S.squadPlayers.playerId, n: sql<number>`count(*)::int` })
+    .from(S.squadPlayers)
+    .innerJoin(S.users, eq(S.users.id, S.squadPlayers.userId))
+    .where(eq(S.users.leagueId, leagueId))
+    .groupBy(S.squadPlayers.playerId);
+  const [{ users }] = await db
+    .select({ users: sql<number>`count(distinct ${S.squadPlayers.userId})::int` })
+    .from(S.squadPlayers)
+    .innerJoin(S.users, eq(S.users.id, S.squadPlayers.userId))
+    .where(eq(S.users.leagueId, leagueId));
   return { counts: Object.fromEntries(rows.map((r) => [r.id, r.n])), users };
 }
 
@@ -239,11 +260,14 @@ export async function appState(db: DB, userId: string, now = new Date()) {
   if (ctx.editable && phaseOf(ctx.editable, now) === "cards" && canPlayCards(ctx.editable, now)) await dealPacks(db, ctx.editable.number, [userId]);
 
   const [me] = await db.select().from(S.users).where(eq(S.users.id, userId));
+  const lg = me?.leagueId ?? null;
+  const members = lg ? await leagueMembers(db, lg) : [];
+  const memberIds = members.map((m) => m.id);
   const fx = mdNums.length ? await db.select().from(S.fixtures).where(inArray(S.fixtures.matchday, mdNums)) : [];
   const betRows = fx.length ? await db.select().from(S.bets).where(inArray(S.bets.fixtureId, fx.map((f) => f.id))) : [];
   const myBets = betRows.length ? await db.select().from(S.betPicks).where(and(eq(S.betPicks.userId, userId), inArray(S.betPicks.betId, betRows.map((b) => b.id)))) : [];
   const betCounts = betRows.length
-    ? await db.select({ betId: S.betPicks.betId, option: S.betPicks.option, n: sql<number>`count(*)::int` }).from(S.betPicks).where(inArray(S.betPicks.betId, betRows.map((b) => b.id))).groupBy(S.betPicks.betId, S.betPicks.option)
+    ? await db.select({ betId: S.betPicks.betId, option: S.betPicks.option, n: sql<number>`count(*)::int` }).from(S.betPicks).where(and(inArray(S.betPicks.betId, betRows.map((b) => b.id)), inArray(S.betPicks.userId, memberIds.length ? memberIds : ["-"]))).groupBy(S.betPicks.betId, S.betPicks.option)
     : [];
   const myQ = fx.length ? await db.select().from(S.quinielaPicks).where(and(eq(S.quinielaPicks.userId, userId), inArray(S.quinielaPicks.fixtureId, fx.map((f) => f.id)))) : [];
   const squad = await userSquad(db, userId);
@@ -253,9 +277,11 @@ export async function appState(db: DB, userId: string, now = new Date()) {
   const incoming = ctx.live ? await db.select().from(S.cards).where(and(eq(S.cards.targetUserId, userId), eq(S.cards.matchday, ctx.live.number), eq(S.cards.status, "played"))) : [];
   const liveSnap = ctx.live ? (await db.select().from(S.lineupSnapshots).where(and(eq(S.lineupSnapshots.userId, userId), eq(S.lineupSnapshots.matchday, ctx.live.number))))[0] ?? null : null;
   const locked = await lockedPlayers(db, ctx.editable?.number ?? null, now);
-  const table = await standings(db);
+  const table = lg ? await standings(db, lg) : [];
   const recent = await db.select().from(S.matchdayScores).where(eq(S.matchdayScores.userId, userId)).orderBy(desc(S.matchdayScores.matchday)).limit(10);
-  const users = await db.select({ id: S.users.id, username: S.users.username, lastSeenAt: S.users.lastSeenAt }).from(S.users).where(sql`${S.users.username} is not null`);
+  const users = members.map((m) => ({ id: m.id, username: m.username, lastSeenAt: m.lastSeenAt }));
+  const league = lg ? (await db.select().from(S.leagues).where(eq(S.leagues.id, lg)))[0] : null;
+  const retired = lg ? [...(await retiredIn(db, lg))] : [];
   const playedBefore = await hasPlayedAMatchday(db, userId);
   const fixtureLiveStats = ctx.live
     ? await db.select().from(S.playerStats).where(eq(S.playerStats.matchday, ctx.live.number))
@@ -275,7 +301,9 @@ export async function appState(db: DB, userId: string, now = new Date()) {
 
   return {
     now,
-    me: me && { id: me.id, email: me.email, username: me.username, isAdmin: me.isAdmin, formation: me.formation, signingCards: me.signingCards, pichichiPick: me.pichichiPick, assistPick: me.assistPick, notify: me.notify, freeTransfers: !playedBefore },
+    me: me && { id: me.id, email: me.email, username: me.username, isAdmin: me.isAdmin, formation: me.formation, signingCards: me.signingCards, pichichiPick: me.pichichiPick, assistPick: me.assistPick, notify: me.notify, freeTransfers: !playedBefore, leagueAdmin: me.leagueAdmin },
+    league: league && { id: league.id, name: league.name, code: league.code },
+    retired,
     editable: mdView(ctx.editable),
     live: mdView(ctx.live),
     focus: focus?.number ?? null,
@@ -299,13 +327,15 @@ export async function appState(db: DB, userId: string, now = new Date()) {
     standings: table,
     history: recent,
     users,
-    ownership: await ownership(db),
+    ownership: await ownership(db, lg),
   };
 }
 
 export async function rivalView(db: DB, viewerId: string, rivalId: string, now = new Date()) {
   const [u] = await db.select({ id: S.users.id, username: S.users.username, formation: S.users.formation, pichichiPick: S.users.pichichiPick, assistPick: S.users.assistPick }).from(S.users).where(eq(S.users.id, rivalId));
   if (!u?.username) throw new GameError("not_found", 404);
+  const [lgViewer, lgRival] = await Promise.all([leagueOf(db, viewerId), leagueOf(db, rivalId)]);
+  if (!lgViewer || lgViewer !== lgRival) throw new GameError("not_found", 404);
   const ctx = await matchdayContext(db, now);
   const squad = await userSquad(db, rivalId);
   const snap = ctx.live ? (await db.select().from(S.lineupSnapshots).where(and(eq(S.lineupSnapshots.userId, rivalId), eq(S.lineupSnapshots.matchday, ctx.live.number))))[0] ?? null : null;

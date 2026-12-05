@@ -18,7 +18,7 @@ export default function Bienvenida() {
     setErr("");
     try {
       await api("/api/me", { method: "PATCH", body: { username: name } });
-      router.replace("/plantilla");
+      router.replace("/liga");
       router.refresh();
     } catch (x) {
       setErr((x as Error).message);

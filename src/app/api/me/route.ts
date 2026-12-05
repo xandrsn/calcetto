@@ -24,7 +24,6 @@ export const PATCH = handler<Body>(async ({ db, user, body }) => {
     if (body.assistPick !== undefined) set.assistPick = body.assistPick;
   }
   if (Object.keys(set).length) await db.update(S.users).set(set).where(eq(S.users.id, user.id));
-  if (set.username && !user.username) await db.insert(S.activity).values({ kind: "join", userId: user.id, message: `${set.username} se une a la liga` });
   return { ok: true };
 }, { needsUsername: false });
 

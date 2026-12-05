@@ -16,21 +16,43 @@ const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" 
 
 // ── Identity ────────────────────────────────────────────────────────────────
 
+/**
+ * What a manager gets by email. Aim: about two emails per matchday by default.
+ *  phases   – cards open (short window) + a reminder only if something is missing
+ *  results  – one summary when the matchday resolves (includes attacks received);
+ *             late-game adjustments only when they move you 50+ points
+ *  attacks  – an extra email the moment attacks are revealed (off by default)
+ *  schedule – only when the closing time of your next matchday moves
+ *  chat     – @mentions, at most one email per hour
+ */
 export type NotifyPrefs = {
-  phases: boolean; // cards open / lock reminder
-  results: boolean; // matchday resolved + late adjustments
-  attacks: boolean; // a rival played a card on you
-  schedule: boolean; // fixture moved / postponed / matchday split
-  chat: boolean; // @mentions
+  phases: boolean;
+  results: boolean;
+  attacks: boolean;
+  schedule: boolean;
+  chat: boolean;
 };
 
 export const DEFAULT_NOTIFY: NotifyPrefs = {
   phases: true,
   results: true,
-  attacks: true,
+  attacks: false,
   schedule: true,
   chat: true,
 };
+
+/** A private league. Everything social (table, ownership %, cards, chat) is per league. */
+export const leagues = pgTable(
+  "leagues",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    code: text("code").notNull(), // 6 chars, shareable invite code
+    createdBy: text("created_by"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("leagues_code_idx").on(t.code)],
+);
 
 export const users = pgTable(
   "users",
@@ -38,7 +60,9 @@ export const users = pgTable(
     id: text("id").primaryKey(),
     email: text("email").notNull(),
     username: text("username"),
-    isAdmin: boolean("is_admin").notNull().default(false),
+    isAdmin: boolean("is_admin").notNull().default(false), // whole app: sync, fixtures, bets
+    leagueId: text("league_id"),
+    leagueAdmin: boolean("league_admin").notNull().default(false),
     formation: text("formation").notNull().default("4-3-3"),
     signingCards: integer("signing_cards").notNull().default(0),
     pichichiPick: text("pichichi_pick"),
@@ -308,6 +332,7 @@ export const activity = pgTable(
     id: serial("id").primaryKey(),
     createdAt: ts("created_at").notNull().defaultNow(),
     kind: text("kind").notNull(),
+    leagueId: text("league_id"), // null = news for every league (schedule, phases)
     userId: text("user_id"),
     message: text("message").notNull(),
     meta: jsonb("meta").$type<Record<string, unknown>>(),
@@ -319,11 +344,24 @@ export const chatMessages = pgTable(
   "chat_messages",
   {
     id: serial("id").primaryKey(),
+    leagueId: text("league_id"),
     userId: text("user_id").notNull(),
     text: text("text").notNull(),
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [index("chat_ts_idx").on(t.createdAt)],
+);
+
+/** RETIRADA: a player retired by a card is gone for that league only. */
+export const leagueRetired = pgTable(
+  "league_retired",
+  {
+    leagueId: text("league_id").notNull(),
+    playerId: text("player_id").notNull(),
+    byUser: text("by_user"),
+    matchday: integer("matchday").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.leagueId, t.playerId] })],
 );
 
 /** One row per email ever sent; the key dedupes cron re-runs. */

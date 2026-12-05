@@ -1,7 +1,7 @@
 import { eq, inArray } from "drizzle-orm";
 import type { DB } from "@/lib/db";
 import { schema } from "@/lib/db";
-import type { NotifyPrefs } from "@/lib/db/schema";
+import { DEFAULT_NOTIFY, type NotifyPrefs } from "@/lib/db/schema";
 import { appUrl, layout, sendMail, esc } from "./email";
 
 const { users, emailLog } = schema;
@@ -28,8 +28,8 @@ export async function notifyUsers(
     : await db.select().from(users);
   let sent = 0;
   for (const u of list) {
-    if (!u.username) continue;
-    if (!(u.notify?.[opts.pref] ?? true)) continue;
+    if (!u.username || !u.leagueId) continue;
+    if (!(u.notify?.[opts.pref] ?? DEFAULT_NOTIFY[opts.pref])) continue;
     const key = `${opts.key}:${u.id}`;
     const [dup] = await db.select().from(emailLog).where(eq(emailLog.key, key));
     if (dup) continue;

@@ -16,16 +16,17 @@ export function usePlayerSearch(pool: Player[]) {
   const [sort, setSort] = useState<"form" | "goals" | "rare">("form");
   const { state } = useStore();
   const own = state?.ownership;
+  const gone = useMemo(() => new Set(state?.retired ?? []), [state?.retired]);
   const list = useMemo(() => {
     const f = q.trim().normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
     return pool
-      .filter((p) => !p.retired && (!team || p.teamId === team) && (!f || p.name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().includes(f)))
+      .filter((p) => !gone.has(p.id) && (!team || p.teamId === team) && (!f || p.name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().includes(f)))
       .sort((a, b) =>
         sort === "goals" ? b.goals + b.assists * 0.6 - (a.goals + a.assists * 0.6) :
         sort === "rare" ? (own?.counts[a.id] ?? 0) - (own?.counts[b.id] ?? 0) || avgRating(b) - avgRating(a) :
         avgRating(b) * Math.min(1, b.appearances / 5) - avgRating(a) * Math.min(1, a.appearances / 5),
       );
-  }, [pool, q, team, sort, own]);
+  }, [pool, q, team, sort, own, gone]);
   return { list, q, setQ, team, setTeam, sort, setSort };
 }
 

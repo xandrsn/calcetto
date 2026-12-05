@@ -29,12 +29,15 @@ describe("matchday lifecycle (lock → resolve → late fixture)", () => {
     const shape = ["GK", "GK", "DEF", "DEF", "DEF", "DEF", "DEF", "MID", "MID", "MID", "MID", "MID", "FWD", "FWD", "FWD", "FWD"];
     const players = ["A", "C"].flatMap((team) => shape.map((pos, i) => ({ id: `${team}${i}`, name: `${team}${i}`, shortName: `${team}${i}`, teamId: team, position: pos })));
     await db.insert(S.players).values(players);
+    await db.insert(S.leagues).values({ id: "lg1", name: "Test", code: "TEST23" });
     await db.insert(S.users).values([
-      { id: "u1", email: "a@x.io", username: "Ana" },
-      { id: "u2", email: "b@x.io", username: "Ben" },
+      { id: "u1", email: "a@x.io", username: "Ana", leagueId: "lg1" },
+      { id: "u2", email: "b@x.io", username: "Ben", leagueId: "lg1" },
+      // Same squad, other league: must not dilute Ana's ownership % or see her cards.
+      { id: "u3", email: "c@x.io", username: "Cris", leagueId: "lg2" },
     ]);
     const starterIdx = new Set([0, 2, 3, 4, 5, 7, 8, 9, 12, 13, 14]);
-    for (const [u, team] of [["u1", "A"], ["u2", "C"]] as const) {
+    for (const [u, team] of [["u1", "A"], ["u2", "C"], ["u3", "A"]] as const) {
       await db.insert(S.squadPlayers).values(shape.map((_, i) => ({ userId: u, playerId: `${team}${i}`, starter: starterIdx.has(i) })));
     }
     // A–B is in the main block; C–D is postponed to three weeks later (split matchday).
@@ -62,13 +65,13 @@ describe("matchday lifecycle (lock → resolve → late fixture)", () => {
     const db = await getDb();
     await tick(db, { now: new Date(t0.getTime() - 5 * H), skipSync: true });
     const cards = await db.select().from(S.cards);
-    expect(cards.length).toBe(10);
+    expect(cards.length).toBe(15);
     // Ben plays a red card on Ana's captain (blocked) — then the lock.
     const benCard = cards.find((c) => c.userId === "u2")!;
     await db.update(S.cards).set({ type: "red_card", status: "played", playedAt: new Date(t0.getTime() - 4 * H), targetUserId: "u1", targetPlayerId: "A12" }).where(eq(S.cards.id, benCard.id));
     await tick(db, { now: new Date(t0.getTime() - H), skipSync: true });
     const snaps = await db.select().from(S.lineupSnapshots);
-    expect(snaps.length).toBe(2);
+    expect(snaps.length).toBe(3);
     expect(snaps.find((s) => s.userId === "u1")!.captain).toBe("A12");
     const [c] = await db.select().from(S.cards).where(eq(S.cards.id, benCard.id));
     expect(c.outcome).toBe("blocked:captain");
@@ -90,6 +93,9 @@ describe("matchday lifecycle (lock → resolve → late fixture)", () => {
     // A12: 8.5 × 18 × 1.0 × 3 (captain) = 459; A0: 6 × 18 = 108; quiniela f1 right = 100 (no pleno yet)
     expect(ana.squad).toBeCloseTo(567, 1);
     expect(ana.quiniela).toBe(100);
+    // Cris (other league) owns the very same players: neither dilutes the other.
+    const cris = scores.find((s) => s.userId === "u3")!;
+    expect(cris.squad).toBeCloseTo(8.5 * 18 + 6 * 18, 1); // no captain, but still 100% ownership
     // BTTS: 2-1 → "Sí"; nobody picked → 0 but the bet is resolved
     const [bet] = await db.select().from(S.bets);
     expect(bet.answer).toBe("Sí");

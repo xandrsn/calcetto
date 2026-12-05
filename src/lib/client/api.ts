@@ -1,6 +1,14 @@
 "use client";
 
 const MESSAGES: Record<string, string> = {
+  league_name: "El nombre de la liga debe tener entre 2 y 40 caracteres.",
+  league_code: "El código tiene 6 caracteres.",
+  league_not_found: "No hay ninguna liga con ese código. Revísalo con quien te lo pasó.",
+  already_in_league: "Ya estás en una liga.",
+  needs_league: "Primero crea una liga o únete a una.",
+  not_member: "Esa persona no está en tu liga.",
+  last_admin: "No puedes quitarte el admin a ti mismo.",
+  cant_remove_self: "No puedes sacarte a ti mismo de la liga.",
   invalid_email: "Ese email no parece válido.",
   invite_required: "Necesitas el código de invitación de la liga.",
   too_many_requests: "Demasiados intentos. Prueba en un rato.",

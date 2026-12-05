@@ -7,6 +7,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await currentUser();
   if (!user) redirect("/entrar");
   if (!user.username) redirect("/bienvenida");
+  if (!user.leagueId) redirect("/liga");
   return (
     <StoreProvider>
       <Shell>{children}</Shell>

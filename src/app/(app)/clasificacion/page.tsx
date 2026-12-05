@@ -7,7 +7,8 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/client/api";
 import { useStore } from "@/lib/client/store";
 import { fmtPts, signed } from "@/lib/client/format";
-import { Glass, Page, Segmented, Skeleton, spring } from "@/components/ui";
+import { Button, Glass, Page, Segmented, Sheet, Skeleton, spring } from "@/components/ui";
+import { InviteCode } from "@/components/invite";
 import { Crest } from "@/components/player";
 
 type Row = { userId: string; username: string; matchdays: number; season: number; total: number };
@@ -17,6 +18,7 @@ type Liga = { team: string; p: number; w: number; d: number; l: number; gf: numb
 export default function Clasificacion() {
   const { state, teams } = useStore();
   const [tab, setTab] = useState<"pena" | "liga">("pena");
+  const [invite, setInvite] = useState(false);
   const [data, setData] = useState<{ table: Row[]; perMd: MdScore[]; liga: Liga[] } | null>(null);
   useEffect(() => {
     api<{ table: Row[]; perMd: MdScore[]; liga: Liga[] }>("/api/standings").then(setData).catch(() => {});
@@ -26,9 +28,20 @@ export default function Clasificacion() {
   return (
     <Page className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-display text-[36px] sm:text-[42px] leading-[1.02] font-semibold">Clasificación</h1>
-        <Segmented layoutId="clas-tab" value={tab} onChange={setTab} options={[{ value: "pena", label: "La peña" }, { value: "liga", label: "LaLiga" }]} />
+        <div>
+          <p className="text-sm text-muted">{state?.league?.name}</p>
+          <h1 className="font-display text-[36px] sm:text-[42px] leading-[1.02] font-semibold mt-1">Clasificación</h1>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setInvite(true)}>Invitar</Button>
+          <Segmented layoutId="clas-tab" value={tab} onChange={setTab} options={[{ value: "pena", label: "Mi liga" }, { value: "liga", label: "LaLiga" }]} />
+        </div>
       </div>
+      <Sheet open={invite} onClose={() => setInvite(false)} title="Invitar a la liga">
+        <p className="text-sm text-muted mb-4">Pasa este código. Al registrarse, elige «Unirme» y lo escribe.</p>
+        {state?.league && <InviteCode code={state.league.code} league={state.league.name} />}
+        <div className="h-3" />
+      </Sheet>
       {!data ? <Skeleton className="h-[60dvh]" /> : tab === "pena" ? (
         <div className="flex flex-col gap-3">
           <Glass className="px-4 sm:px-5 py-1">

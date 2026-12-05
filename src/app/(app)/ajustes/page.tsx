@@ -10,13 +10,14 @@ import { Button, Glass, Page, SectionTitle, Skeleton, spring } from "@/component
 import { PlayerRow, SearchBar, usePlayerSearch } from "@/components/player-list";
 import { Sheet } from "@/components/ui";
 import { SEASON_PICK_PTS } from "@/lib/game/rules";
+import { LeaguePanel } from "@/components/league-panel";
 
 const PREFS = [
-  { key: "phases", label: "Fases de la jornada", hint: "Apertura de cartas y recordatorio antes del cierre si te falta algo." },
-  { key: "results", label: "Resultados", hint: "Tus puntos al cerrar cada jornada y ajustes por partidos aplazados." },
-  { key: "attacks", label: "Ataques", hint: "Cuando un rival te juega una carta." },
-  { key: "schedule", label: "Cambios de calendario", hint: "Partidos movidos, aplazados o jornadas divididas." },
-  { key: "chat", label: "Menciones en el chat", hint: "Cuando alguien te escribe con @." },
+  { key: "phases", label: "Cierres y cartas", hint: "Cuando se abren las cartas (tienes pocas horas) y un aviso antes del cierre solo si te falta algo.", often: "1–2 por jornada" },
+  { key: "results", label: "Resultado de la jornada", hint: "Tus puntos, tu posición y las cartas que te jugaron. Si un aplazado te mueve 50 puntos o más, también.", often: "1 por jornada" },
+  { key: "schedule", label: "Cambios de horario", hint: "Solo si LaLiga mueve partidos y cambia la hora de cierre de tu próxima jornada.", often: "Muy pocos" },
+  { key: "chat", label: "Menciones en el chat", hint: "Cuando alguien escribe @tunombre.", often: "Máximo 1 por hora" },
+  { key: "attacks", label: "Ataques al momento", hint: "Un correo aparte en cuanto se revelan las cartas contra ti. Ya van en el resultado de la jornada.", often: "Opcional" },
 ] as const;
 
 export default function Ajustes() {
@@ -52,16 +53,21 @@ export default function Ajustes() {
         <h1 className="font-display text-[36px] sm:text-[42px] leading-[1.02] font-semibold mt-1">{me.username}</h1>
       </div>
 
+      <LeaguePanel />
+
       <Glass className="p-5">
         <SectionTitle>Avisos por email</SectionTitle>
-        <p className="text-sm text-muted -mt-1 mb-2">Como no hay app que instalar, te avisamos por correo. Elige qué quieres recibir.</p>
+        <p className="text-sm text-muted -mt-1 mb-2">Sin app que instalar, los avisos llegan por correo. Con lo que viene activado, unos 2 por jornada.</p>
         {PREFS.map((p) => {
           const on = me.notify[p.key];
           return (
-            <button key={p.key} onClick={() => toggle(p.key, !on)} className="w-full flex items-center gap-4 py-3 border-b border-line last:border-0 text-left">
+            <button key={p.key} role="switch" aria-checked={on} onClick={() => toggle(p.key, !on)} className="w-full flex items-center gap-4 py-3.5 border-b border-line last:border-0 text-left">
               <span className="flex-1">
-                <span className="block font-medium">{p.label}</span>
-                <span className="block text-sm text-muted">{p.hint}</span>
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="font-medium">{p.label}</span>
+                  <span className="text-xs text-faint shrink-0">{p.often}</span>
+                </span>
+                <span className="block text-sm text-muted mt-0.5">{p.hint}</span>
               </span>
               <span className={clsx("relative w-12 h-7 rounded-full transition-colors shrink-0", on ? "bg-accent" : "bg-white/12")}>
                 <motion.span layout transition={spring} className={clsx("absolute top-1 size-5 rounded-full shadow", on ? "right-1 bg-accent-ink" : "left-1 bg-white/80")} />

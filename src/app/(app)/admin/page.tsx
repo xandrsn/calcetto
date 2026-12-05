@@ -82,16 +82,16 @@ export default function Admin() {
       </Glass>
 
       <section>
-        <SectionTitle>Apuestas pendientes</SectionTitle>
+        <SectionTitle>Apuestas por contestar</SectionTitle>
         <Glass className="p-2">
-          {state.bets.filter((b) => !b.resolvedAt).map((b) => (
+          {state.bets.filter((b) => !b.resolvedAt && b.kind === "custom").map((b) => (
             <div key={b.id} className="flex flex-wrap items-center gap-2 p-2.5 border-b border-line last:border-0 text-sm">
               <span className="flex-1 min-w-[200px]">{teams.get(state.fixtures.find((f) => f.id === b.fixtureId)?.homeId ?? "")?.short}: {b.question}</span>
               {b.options.map((o) => <Button key={o} size="sm" variant={b.answer === o ? "primary" : "ghost"} onClick={() => act({ action: "betAnswer", betId: b.id, answer: o })}>{o}</Button>)}
               <Button size="sm" variant="quiet" onClick={() => act({ action: "betAnswer", betId: b.id, answer: null, void: true })}>Anular</Button>
             </div>
           ))}
-          <p className="p-2.5 text-xs text-muted">Las apuestas automáticas se resuelven solas con el resultado. Solo hace falta contestar las personalizadas.</p>
+          {!state.bets.some((b) => !b.resolvedAt && b.kind === "custom") && <p className="p-2.5 text-sm text-muted">Nada que contestar. Las apuestas de cada partido se resuelven solas con el resultado.</p>}
         </Glass>
       </section>
 
