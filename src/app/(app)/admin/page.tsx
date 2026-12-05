@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/client/api";
 import { useStore } from "@/lib/client/store";
 import { fmtDay, fmtTime } from "@/lib/client/format";
-import { Button, Glass, Page, Pill, SectionTitle, Empty } from "@/components/ui";
+import { Button, Glass, Page, Pill, SectionTitle, Sheet, Empty } from "@/components/ui";
 
 type Md = { number: number; cardsOpenAt: string | null; lockAt: string | null; lockedAt: string | null; resolvedAt: string | null; closedAt: string | null; manualWindow: boolean };
 type U = { id: string; email: string; username: string | null; isAdmin: boolean; signingCards: number; lastSeenAt: string | null };
@@ -14,6 +14,8 @@ export default function Admin() {
   const { state, teams, toast, refresh } = useStore();
   const [data, setData] = useState<{ matchdays: Md[]; users: U[] } | null>(null);
   const [md, setMd] = useState<number | null>(null);
+  const [moving, setMoving] = useState<string | null>(null);
+  const [moveTo, setMoveTo] = useState(1);
   const [fx, setFx] = useState<Fx[]>([]);
   const [busy, setBusy] = useState(false);
 
@@ -72,9 +74,9 @@ export default function Admin() {
           <div key={f.id} className="flex flex-wrap items-center gap-2 p-2.5 border-b border-line last:border-0 text-sm">
             <span className="flex-1 min-w-[180px]">{teams.get(f.homeId)?.short} – {teams.get(f.awayId)?.short} {f.homeScore != null && <b className="ml-1">{f.homeScore}-{f.awayScore}</b>}</span>
             <span className="text-muted">{f.kickoff ? `${fmtDay(f.kickoff)} ${fmtTime(f.kickoff)}` : "sin fecha"}</span>
-            <Pill tone={f.status === "postponed" ? "bad" : f.status === "finished" ? "good" : "neutral"}>{f.status}</Pill>
+            <Pill tone={f.status === "postponed" ? "bad" : f.status === "finished" ? "good" : "neutral"}>{({ scheduled: "Programado", live: "En juego", finished: "Final", postponed: "Aplazado", canceled: "Cancelado" } as Record<string, string>)[f.status] ?? f.status}</Pill>
             {f.pinned && <Pill tone="gold">fijado</Pill>}
-            <Button size="sm" variant="quiet" onClick={() => { const v = prompt("Mover a la jornada:", String(f.matchday)); if (v) act({ action: "fixture", id: f.id, matchday: Number(v) }); }}>Jornada</Button>
+            <Button size="sm" variant="quiet" onClick={() => { setMoving(f.id); setMoveTo(f.matchday); }}>Jornada</Button>
             <Button size="sm" variant="quiet" onClick={() => act({ action: "fixture", id: f.id, status: f.status === "postponed" ? "scheduled" : "postponed" })}>{f.status === "postponed" ? "Reactivar" : "Aplazar"}</Button>
             {f.pinned && <Button size="sm" variant="quiet" onClick={() => act({ action: "fixture", id: f.id, pinned: false })}>Soltar</Button>}
           </div>
@@ -107,6 +109,14 @@ export default function Admin() {
           ))}
         </Glass>
       </section>
+      <Sheet open={!!moving} onClose={() => setMoving(null)} title="Mover a otra jornada">
+        <div className="flex items-center justify-center gap-4 py-4">
+          <Button variant="ghost" aria-label="Jornada anterior" onClick={() => setMoveTo((n) => Math.max(1, n - 1))}>−</Button>
+          <span className="w-24 text-center font-display text-4xl font-semibold tabular">J{moveTo}</span>
+          <Button variant="ghost" aria-label="Jornada siguiente" onClick={() => setMoveTo((n) => Math.min(38, n + 1))}>+</Button>
+        </div>
+        <Button className="w-full mb-2" onClick={async () => { if (moving) await act({ action: "fixture", id: moving, matchday: moveTo }); setMoving(null); }}>Mover a la jornada {moveTo}</Button>
+      </Sheet>
     </Page>
   );
 }

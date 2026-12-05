@@ -176,3 +176,31 @@ export function Page({ children, className }: { children: React.ReactNode; class
     </motion.div>
   );
 }
+
+/** In-app confirmation, instead of the browser's confirm(). */
+export function ConfirmSheet({ open, title, children, label, danger, onConfirm, onClose }: { open: boolean; title: string; children?: React.ReactNode; label: string; danger?: boolean; onConfirm: () => void | Promise<unknown>; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Sheet open={open} onClose={onClose} title={title}>
+      {children && <p className="text-sm text-muted -mt-1">{children}</p>}
+      <div className="mt-5 mb-2 flex gap-2">
+        <Button variant="quiet" onClick={onClose}>Cancelar</Button>
+        <Button
+          variant={danger ? "red" : "primary"}
+          className="flex-1"
+          loading={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await onConfirm();
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {label}
+        </Button>
+      </div>
+    </Sheet>
+  );
+}

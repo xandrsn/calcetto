@@ -4,7 +4,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { useStore } from "@/lib/client/store";
-import { countdownWords, fmtDay, fmtDayLong, fmtPts, fmtTime, signed } from "@/lib/client/format";
+import { countdownWords, fmtDay, fmtDayLong, fmtPts, fmtTime, rankIn, signed } from "@/lib/client/format";
 import { Glass, Page, SectionTitle, Skeleton, spring, useNow } from "@/components/ui";
 import { Crest } from "@/components/player";
 import { IconChevron } from "@/components/icons";
@@ -26,8 +26,10 @@ export default function Home() {
   const e = state.editable;
   const fx = state.fixtures.filter((f) => f.matchday === (e?.number ?? state.live?.number)).sort((a, b) => (a.kickoff ?? "9").localeCompare(b.kickoff ?? "9"));
   const liveFx = state.live ? state.fixtures.filter((f) => f.matchday === state.live!.number) : [];
-  const pos = state.standings.findIndex((s) => s.userId === state.me?.id) + 1;
-  const me = state.standings[pos - 1];
+  const totals = state.standings.map((s) => s.total);
+  const allTied = totals.length > 1 && totals.every((t) => t === totals[0]);
+  const me = state.standings.find((s) => s.userId === state.me?.id);
+  const pos = me && !allTied ? rankIn(totals, me.total) : 0;
   const last = state.history[0];
   // The track follows the matchday the headline talks about (the one you can still act on).
   const focus = e && (e.phase === "manage" || e.phase === "cards") ? e : md;
@@ -100,7 +102,7 @@ export default function Home() {
           <SectionTitle action={<Link href="/clasificacion" className="text-sm text-muted hover:text-fg transition-colors">Clasificación</Link>}>Tu temporada</SectionTitle>
           <div className="flex items-baseline gap-2">
             <span className="font-display text-[56px] leading-none font-semibold tabular">{pos || "–"}</span>
-            <span className="text-muted">{pos ? `de ${state.standings.length} en la peña` : ""}</span>
+            <span className="text-muted">{pos ? `de ${state.standings.length} en la peña` : allTied ? "todos empatados" : ""}</span>
           </div>
           <p className="mt-1 text-sm text-muted tabular">{fmtPts(me?.total ?? 0)} puntos</p>
           <Sparkline values={[...state.history].reverse().map((h) => h.total)} />
@@ -114,12 +116,12 @@ export default function Home() {
         <SectionTitle action={<Link href="/clasificacion" className="text-sm text-muted hover:text-fg transition-colors">Ver entera</Link>}>La peña</SectionTitle>
         <div className="ruled py-1">
           <ol>
-            {state.standings.slice(0, 5).map((s, i) => {
+            {state.standings.slice(0, 5).map((s) => {
               const mine = s.userId === state.me?.id;
               return (
                 <li key={s.userId}>
                   <Link href={`/rival/${s.userId}`} className="flex items-center gap-4 py-3 border-t border-line first:border-0 group">
-                    <span className={clsx("w-5 text-right tabular text-sm", i === 0 ? "text-fg font-semibold" : "text-faint")}>{i + 1}</span>
+                    <span className={clsx("w-5 text-right tabular text-sm", !allTied && rankIn(totals, s.total) === 1 ? "text-fg font-semibold" : "text-faint")}>{allTied ? "–" : rankIn(totals, s.total)}</span>
                     <span className={clsx("flex-1 truncate group-hover:text-fg transition-colors", mine ? "font-semibold" : "text-fg/90")}>
                       {s.username}
                       {mine && <span className="ml-2 text-xs text-muted font-normal">tú</span>}

@@ -5,16 +5,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { useStore } from "@/lib/client/store";
-import { Countdown, spring } from "./ui";
+import { Countdown, spring, useNow } from "./ui";
 import { IconAdmin, IconCalendar, IconCards, IconChat, IconHome, IconPitch, IconSettings, IconTrophy } from "./icons";
-import { ChatPanel } from "./chat";
+import { ChatPanel, useChatUnread } from "./chat";
 
 const NAV = [
   { href: "/", label: "Inicio", icon: IconHome },
   { href: "/plantilla", label: "Plantilla", icon: IconPitch },
   { href: "/jornada", label: "Jornada", icon: IconCalendar },
   { href: "/cartas", label: "Cartas", icon: IconCards },
-  { href: "/clasificacion", label: "Liga", icon: IconTrophy },
+  { href: "/clasificacion", label: "Peña", icon: IconTrophy },
 ];
 
 const active = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));
@@ -42,12 +42,16 @@ export function Wordmark({ className }: { className?: string }) {
 /** Where the matchday stands, in one line. Colour = phase. */
 export function PhaseChip({ className }: { className?: string }) {
   const { state } = useStore();
+  const now = useNow(30_000);
   if (!state) return null;
   const e = state.editable;
   const l = state.live;
   let what: React.ReactNode = "Sin jornada programada";
   let when: React.ReactNode = null;
   let dot = "bg-faint";
+  const deadline = e?.phase === "cards" ? e.lockAt : e?.canEditTeam ? e.cardsOpenAt : null;
+  // Last hour: the chip turns into the yellow card. Minutes matter now.
+  const urgent = !!deadline && new Date(deadline).getTime() - now < 3_600_000 && new Date(deadline).getTime() > now;
   if (e?.phase === "cards" && e.lockAt) {
     what = "cartas abiertas";
     when = <>cierran en <Countdown to={e.lockAt} /></>;
@@ -71,16 +75,16 @@ export function PhaseChip({ className }: { className?: string }) {
         <span className="mx-0.5 h-3 w-px bg-line" />
         <span className={clsx("size-2 rounded-full", dot)} />
         <span className="font-semibold">J{e.number}</span>
-        {when ? <span className="text-muted tabular">{when}</span> : <span className="text-muted">{what}</span>}
+        {when ? <span className={clsx("tabular", urgent ? "text-gold font-semibold" : "text-muted")}>{when}</span> : <span className="text-muted">{what}</span>}
       </span>
     );
   }
   return (
     <span className={clsx("inline-flex items-center gap-2 text-[13px] leading-none", className)}>
-      <span className={clsx("size-2 rounded-full", dot)} />
+      <span className={clsx("size-2 rounded-full", dot, urgent && "animate-pulse")} />
       {n && <span className="font-semibold">Jornada {n}</span>}
       <span className="text-muted">{what}</span>
-      {when && <span className="text-muted tabular">{when}</span>}
+      {when && <span className={clsx("tabular", urgent ? "text-gold font-semibold" : "text-muted")}>{when}</span>}
     </span>
   );
 }
@@ -105,6 +109,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const { state } = useStore();
   const me = state?.me;
+  const unread = useChatUnread();
   const nav = [...NAV, ...(me?.isAdmin ? [{ href: "/admin", label: "Admin", icon: IconAdmin }] : [])];
   return (
     <div className="min-h-dvh">
@@ -138,7 +143,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className="flex items-center justify-between gap-2">
           <Link href="/"><Wordmark /></Link>
           <div className="flex items-center">
-            <Link href="/chat" aria-label="Chat" className={clsx("size-10 grid place-items-center rounded-full transition-colors", path === "/chat" ? "text-fg bg-white/[0.08]" : "text-muted hover:text-fg")}><IconChat className="size-[22px]" /></Link>
+            <Link href="/chat" aria-label="Chat" className={clsx("relative size-10 grid place-items-center rounded-full transition-colors", path === "/chat" ? "text-fg bg-white/[0.08]" : "text-muted hover:text-fg")}><IconChat className="size-[22px]" />{unread && path !== "/chat" && <span className="absolute top-2 right-2 size-2.5 rounded-full bg-fg ring-2 ring-[#17191c]" aria-label="Mensajes nuevos" />}</Link>
             <Link href="/ajustes" aria-label="Ajustes" className={clsx("size-10 grid place-items-center rounded-full transition-colors", path === "/ajustes" ? "text-fg bg-white/[0.08]" : "text-muted hover:text-fg")}><IconSettings className="size-[22px]" /></Link>
           </div>
         </div>

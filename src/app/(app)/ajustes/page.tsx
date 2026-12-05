@@ -1,5 +1,8 @@
 "use client";
 
+import Link from "next/link";
+import { IconChevron } from "@/components/icons";
+
 import clsx from "clsx";
 import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
@@ -93,6 +96,16 @@ export default function Ajustes() {
           );
         })}
       </Glass>
+
+      {me.isAdmin && (
+        <Link href="/admin" className="lg:hidden glass rounded-[20px] p-5 flex items-center gap-3">
+          <span className="flex-1">
+            <span className="block font-medium">Administración</span>
+            <span className="block text-sm text-muted">Calendario, estadísticas, apuestas y sincronizar.</span>
+          </span>
+          <IconChevron className="size-4 text-faint" />
+        </Link>
+      )}
 
       <Button variant="danger" onClick={logout} className="self-start">Cerrar sesión</Button>
 

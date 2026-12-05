@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "@/lib/client/api";
 import { useStore } from "@/lib/client/store";
 import { fmtTime } from "@/lib/client/format";
@@ -11,6 +11,29 @@ import { IconSend } from "./icons";
 
 type Msg = { id: number; userId: string; text: string; createdAt: string };
 type Act = { id: number; kind: string; message: string; createdAt: string; userId: string | null };
+
+// ── Unread ──────────────────────────────────────────────────────────────────
+// The chat panel (always mounted: rail on desktop, hidden on phones) reports
+// the newest message from someone else; it marks it read only when visible.
+const SEEN = "calcetto:chat-seen";
+let latestOther = 0;
+const emit = () => window.dispatchEvent(new Event("chat:change"));
+function subscribe(cb: () => void) {
+  window.addEventListener("chat:change", cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    window.removeEventListener("chat:change", cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+function unreadSnapshot() {
+  const raw = localStorage.getItem(SEEN);
+  if (raw === null) return false; // first visit: nothing is "new"
+  return latestOther > Number(raw);
+}
+export function useChatUnread() {
+  return useSyncExternalStore(subscribe, unreadSnapshot, () => false);
+}
 
 const KIND_DOT: Record<string, string> = { card: "bg-bad", resolved: "bg-accent", late: "bg-gold", schedule: "bg-info", transfer: "bg-good", join: "bg-good", locked: "bg-white/50", cards_open: "bg-info" };
 
@@ -23,6 +46,8 @@ export function ChatPanel({ full }: { full?: boolean }) {
   // Optimistic: the bubble shows at once; on failure it stays, marked, with a retry.
   const [outbox, setOutbox] = useState<{ key: number; text: string; failed?: boolean }[]>([]);
   const endRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
   const last = useRef(0);
   const seq = useRef(0);
   const names = new Map((state?.users ?? []).map((u) => [u.id, u.username ?? "?"]));
@@ -39,6 +64,7 @@ export function ChatPanel({ full }: { full?: boolean }) {
           setMsgs((m) => [...m, ...r.messages.filter((x) => !m.some((y) => y.id === x.id))].slice(-200));
         }
         setActs(r.activity);
+        setReady(true);
       } catch {}
     };
     pull();
@@ -52,6 +78,16 @@ export function ChatPanel({ full }: { full?: boolean }) {
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [msgs.length, outbox.length, tab]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const newest = msgs.filter((m) => m.userId !== meId).at(-1)?.id ?? 0;
+    latestOther = Math.max(latestOther, newest);
+    const visible = !!rootRef.current?.offsetParent && tab === "chat";
+    const seen = localStorage.getItem(SEEN);
+    if (visible || seen === null) localStorage.setItem(SEEN, String(Math.max(Number(seen ?? 0), latestOther)));
+    emit();
+  }, [ready, msgs, meId, tab]);
 
   async function deliver(key: number, t: string) {
     setOutbox((o) => o.map((x) => (x.key === key ? { ...x, failed: false } : x)));
@@ -78,7 +114,7 @@ export function ChatPanel({ full }: { full?: boolean }) {
     t.split(/(@[\p{L}\p{N}_.-]{2,20})/gu).map((part, i) => (part.startsWith("@") ? <span key={i} className="font-semibold underline decoration-fg/40 underline-offset-2">{part}</span> : part));
 
   return (
-    <div className={clsx("flex flex-col min-h-0", full ? "h-[calc(100dvh-220px)]" : "h-full")}>
+    <div ref={rootRef} className={clsx("flex flex-col min-h-0", full ? "h-[calc(100dvh-220px)]" : "h-full")}>
       <div className="flex items-center justify-between gap-2 px-4 pt-5 pb-2">
         <h2 className="font-display text-xl font-semibold pl-1">La peña</h2>
         <Segmented layoutId={full ? "chat-tab-m" : "chat-tab"} value={tab} onChange={setTab} options={[{ value: "chat", label: "Chat" }, { value: "feed", label: "Actividad" }]} />

@@ -226,6 +226,21 @@ export async function playCard(db: DB, userId: string, cardId: number, target: {
   return res[0];
 }
 
+/** Take a played card back into the hand while the card phase is still open. */
+export async function unplayCard(db: DB, userId: string, cardId: number, now = new Date()) {
+  const [c] = await db.select().from(S.cards).where(and(eq(S.cards.id, cardId), eq(S.cards.userId, userId)));
+  if (!c || c.status !== "played" || c.outcome) throw new GameError("no_card", 404);
+  const md = (await matchdayContext(db, now)).mds.find((m) => m.number === c.matchday) ?? null;
+  if (!canPlayCards(md, now)) throw new GameError("cards_closed", 423);
+  const res = await db
+    .update(S.cards)
+    .set({ status: "hand", playedAt: null, targetUserId: null, targetPlayerId: null })
+    .where(and(eq(S.cards.id, cardId), eq(S.cards.status, "played")))
+    .returning();
+  if (!res.length) throw new GameError("no_card", 404);
+  return res[0];
+}
+
 /** The league a manager plays in (null until they create or join one). */
 async function leagueOf(db: DB, userId: string) {
   const [u] = await db.select({ leagueId: S.users.leagueId }).from(S.users).where(eq(S.users.id, userId));

@@ -30,3 +30,6 @@ export function countdownWords(to: string | Date, now: number) {
   if (h > 0) return `${h} h ${m} min`;
   return m > 0 ? `${m} min` : "nada";
 }
+
+/** Shared ranks: tied managers get the same position (1, 1, 3…). */
+export const rankIn = (totals: number[], total: number) => 1 + totals.filter((t) => t > total).length;

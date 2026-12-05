@@ -6,7 +6,7 @@ import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client/api";
 import { useStore } from "@/lib/client/store";
-import { fmtPts, signed } from "@/lib/client/format";
+import { fmtPts, signed, rankIn } from "@/lib/client/format";
 import { Button, Glass, Page, Segmented, Sheet, Skeleton, spring } from "@/components/ui";
 import { InviteCode } from "@/components/invite";
 import { Crest } from "@/components/player";
@@ -23,6 +23,9 @@ export default function Clasificacion() {
   useEffect(() => {
     api<{ table: Row[]; perMd: MdScore[]; liga: Liga[] }>("/api/standings").then(setData).catch(() => {});
   }, []);
+  const totals = data?.table.map((r) => r.total) ?? [];
+  const rank = (t: number) => rankIn(totals, t);
+  const allTied = totals.length > 1 && totals.every((t) => t === totals[0]);
   const lastMd = data ? Math.max(0, ...data.perMd.map((m) => m.matchday)) : 0;
 
   return (
@@ -34,10 +37,10 @@ export default function Clasificacion() {
         </div>
         <div className="flex items-center gap-2">
           <Button size="sm" variant="ghost" onClick={() => setInvite(true)}>Invitar</Button>
-          <Segmented layoutId="clas-tab" value={tab} onChange={setTab} options={[{ value: "pena", label: "Mi liga" }, { value: "liga", label: "LaLiga" }]} />
+          <Segmented layoutId="clas-tab" value={tab} onChange={setTab} options={[{ value: "pena", label: "Peña" }, { value: "liga", label: "LaLiga" }]} />
         </div>
       </div>
-      <Sheet open={invite} onClose={() => setInvite(false)} title="Invitar a la liga">
+      <Sheet open={invite} onClose={() => setInvite(false)} title="Invitar a la peña">
         <p className="text-sm text-muted mb-4">Pasa este código. Al registrarse, elige «Unirme» y lo escribe.</p>
         {state?.league && <InviteCode code={state.league.code} league={state.league.name} />}
         <div className="h-3" />
@@ -45,7 +48,7 @@ export default function Clasificacion() {
       {!data ? <Skeleton className="h-[60dvh]" /> : tab === "pena" ? (
         <div className="flex flex-col gap-3">
           <div className="ruled py-1">
-          {data.table.map((r, i) => {
+          {data.table.map((r) => {
             const mine = r.userId === state?.me?.id;
             const md = data.perMd.filter((m) => m.userId === r.userId);
             const last = md.find((m) => m.matchday === lastMd);
@@ -55,7 +58,7 @@ export default function Clasificacion() {
               <motion.div key={r.userId} layout transition={spring} className="border-t border-line first:border-0">
                 <Link href={`/rival/${r.userId}`} className="group block py-3.5">
                   <div className="flex items-center gap-4">
-                    <span className={clsx("w-6 text-right text-lg font-semibold tabular", i === 0 ? "text-fg" : "text-faint")}>{i + 1}</span>
+                    <span className={clsx("w-6 text-right text-lg font-semibold tabular", rank(r.total) === 1 && !allTied ? "text-fg" : "text-faint")}>{allTied ? "–" : rank(r.total)}</span>
                     <span className="flex-1 min-w-0">
                       <span className="flex items-baseline gap-2">
                         <span className={clsx("truncate", mine ? "font-semibold" : "font-medium")}>{r.username}</span>

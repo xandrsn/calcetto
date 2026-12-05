@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import clsx from "clsx";
 import { api } from "@/lib/client/api";
 import { useStore } from "@/lib/client/store";
-import { Button, Glass, SectionTitle, Sheet, Skeleton } from "./ui";
+import { Button, ConfirmSheet, Glass, SectionTitle, Sheet, Skeleton } from "./ui";
 import { InviteCode } from "./invite";
 
 type Member = { id: string; username: string; admin: boolean; signingCards: number; lastSeenAt: string | null };
@@ -17,6 +17,7 @@ export function LeaguePanel() {
   const [sel, setSel] = useState<Member | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState("");
+  const [ask, setAsk] = useState<null | { kind: "newCode" } | { kind: "remove"; id: string; username: string }>(null);
   const admin = !!state?.me?.leagueAdmin;
 
   useEffect(() => {
@@ -48,7 +49,7 @@ export function LeaguePanel() {
       <p className="text-sm text-muted -mt-1 mb-4">Código para invitar. Cualquiera de la liga puede pasarlo.</p>
       <InviteCode code={lg.code} league={lg.name} />
       {admin && (
-        <button className="mt-3 text-sm text-muted hover:text-fg transition-colors" onClick={() => confirm("El código actual dejará de funcionar. ¿Crear uno nuevo?") && act({ action: "newCode" }, "Código nuevo creado")}>
+        <button className="mt-3 text-sm text-muted hover:text-fg transition-colors" onClick={() => setAsk({ kind: "newCode" })}>
           Crear un código nuevo
         </button>
       )}
@@ -94,13 +95,27 @@ export function LeaguePanel() {
               </Button>
             )}
             {current.id !== meId && (
-              <Button variant="danger" onClick={async () => { if (confirm(`¿Sacar a ${current.username} de la liga?`) && (await act({ action: "remove", userId: current.id }, "Fuera de la liga"))) setSel(null); }}>
+              <Button variant="danger" onClick={() => { setAsk({ kind: "remove", id: current.id, username: current.username }); setSel(null); }}>
                 Sacar de la liga
               </Button>
             )}
           </div>
         )}
       </Sheet>
+      <ConfirmSheet
+        open={!!ask}
+        onClose={() => setAsk(null)}
+        title={ask?.kind === "remove" ? `¿Sacar a ${ask.username}?` : "¿Crear un código nuevo?"}
+        label={ask?.kind === "remove" ? "Sacar de la peña" : "Crear código nuevo"}
+        danger={ask?.kind === "remove"}
+        onConfirm={async () => {
+          if (!ask) return;
+          const ok = ask.kind === "remove" ? await act({ action: "remove", userId: ask.id }, "Fuera de la peña") : await act({ action: "newCode" }, "Código nuevo creado");
+          if (ok) setAsk(null);
+        }}
+      >
+        {ask?.kind === "remove" ? "Deja de ver la peña y su equipo sale de la clasificación. Puede volver a entrar con el código." : "El código actual dejará de funcionar. Quien ya está dentro no se ve afectado."}
+      </ConfirmSheet>
     </Glass>
   );
 }

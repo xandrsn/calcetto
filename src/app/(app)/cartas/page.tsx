@@ -2,51 +2,49 @@
 
 import clsx from "clsx";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { useSearchParams } from "next/navigation";
+import { MiniCard, PackOpening, TradingCard } from "@/components/trading-card";
 import { api } from "@/lib/client/api";
 import { useStore } from "@/lib/client/store";
 import type { Card, Player } from "@/lib/client/types";
-import { CARDS, type CardDef } from "@/lib/game/cards";
+import { CARDS, CARD_LIST, drawPack, type CardDef } from "@/lib/game/cards";
 import { fmtTime } from "@/lib/client/format";
 import { Button, Countdown, Empty, Glass, Page, Pill, SectionTitle, Sheet, Skeleton, spring } from "@/components/ui";
 import { PlayerAvatar } from "@/components/player";
 import { IconStar } from "@/components/icons";
+import { Mark } from "@/components/shell";
 
-const RARITY: Record<string, { label: string; tint: string; text: string }> = {
-  common: { label: "Común", tint: "from-[#8b978f]/25", text: "text-[#c3ccc6]" },
-  uncommon: { label: "Poco común", tint: "from-[#5be4c4]/25", text: "text-[#7ef0d2]" },
-  rare: { label: "Rara", tint: "from-[#7cc4ff]/30", text: "text-[#9fd3ff]" },
-  epic: { label: "Épica", tint: "from-[#c69bff]/30", text: "text-[#d8bcff]" },
-  legendary: { label: "Legendaria", tint: "from-[#f3c969]/35", text: "text-gold" },
-};
-const CATEGORY: Record<string, string> = { attack: "Ataque", defense: "Defensa", boost: "Mejora", utility: "Utilidad" };
-
-export function CardFace({ def, small, className }: { def: CardDef; small?: boolean; className?: string }) {
-  const r = RARITY[def.rarity];
-  return (
-    <div className={clsx("relative overflow-hidden rounded-[22px] border bg-gradient-to-b to-transparent glass", def.category === "attack" ? "border-bad/45" : "border-white/12", r.tint, small ? "p-3" : "p-4", className)}>
-      <div className="flex items-center justify-between">
-        <span className={clsx("text-[10px] font-bold", r.text)}>{r.label}</span>
-        <span className={clsx("text-[10px] font-semibold", def.category === "attack" ? "rounded-[4px] bg-bad px-1.5 py-0.5 text-white" : "text-muted")}>{CATEGORY[def.category]}</span>
-      </div>
-      <p className={clsx("font-display font-semibold leading-[1] mt-3", small ? "text-[22px]" : "text-[30px]")}>{def.name}</p>
-      <p className={clsx("font-display font-bold tabular mt-2", r.text, small ? "text-3xl" : "text-5xl")}>{def.short}</p>
-      {!small && <p className="text-sm text-muted mt-3 leading-snug">{def.description}</p>}
-      <div className="pointer-events-none absolute -right-8 -bottom-10 size-32 rounded-full bg-white/[0.04]" />
-    </div>
-  );
-}
+const DEV = process.env.NODE_ENV !== "production";
+const seenKey = (md?: number) => `calcetto:pack:${md ?? 0}`;
 
 export default function Cartas() {
   const { state, players, mutate, toast } = useStore();
   const [sel, setSel] = useState<Card | null>(null);
+  const [opening, setOpening] = useState<CardDef[] | null>(null);
+  const [seenTick, setSeenTick] = useState(0);
+  const params = useSearchParams();
+  const gallery = DEV && params.has("galeria");
+  const seen = useSyncExternalStore(
+    () => () => {},
+    () => localStorage.getItem(seenKey(state?.editable?.number)) ?? "",
+    () => "server",
+  );
   if (!state) return <Skeleton className="h-[60dvh]" />;
+  if (gallery) return <Gallery />;
   const e = state.editable;
   const md = e?.number;
   const hand = state.cards.filter((c) => c.matchday === md && c.status === "hand");
   const played = state.cards.filter((c) => c.status === "played").sort((a, b) => (b.playedAt ?? "").localeCompare(a.playedAt ?? ""));
   const open = !!e?.canPlayCards;
   const names = new Map(state.users.map((u) => [u.id, u.username ?? "?"]));
+  // A new hand arrives as a sealed pack until you open it (once per matchday).
+  const sealed = hand.length > 0 && seen !== "server" && seen !== "1" && seenTick >= 0;
+  const markSeen = () => {
+    localStorage.setItem(seenKey(md), "1");
+    setSeenTick((n) => n + 1);
+    setOpening(null);
+  };
 
   async function play(card: Card, target: { userId?: string; playerId?: string }) {
     await mutate(
@@ -54,6 +52,13 @@ export default function Cartas() {
       () => api("/api/cards/play", { body: { cardId: card.id, targetUserId: target.userId, targetPlayerId: target.playerId } }),
     ).then(() => toast(`${CARDS[card.type].name} jugada`)).catch(() => {});
     setSel(null);
+  }
+
+  async function unplay(card: Card) {
+    await mutate(
+      (s) => ({ ...s, cards: s.cards.map((c) => (c.id === card.id ? { ...c, status: "hand", playedAt: null, targetUserId: null, targetPlayerId: null } : c)) }),
+      () => api("/api/cards/unplay", { body: { cardId: card.id } }),
+    ).then(() => toast(`${CARDS[card.type].name} vuelve a tu mano`)).catch(() => {});
   }
 
   return (
@@ -76,10 +81,23 @@ export default function Cartas() {
         </Empty>
       )}
 
-      {hand.length > 0 && (
+      {sealed && (
+        <button onClick={() => setOpening(hand.map((c) => CARDS[c.type]))} className="group glass rounded-[20px] p-4 flex items-center gap-4 text-left">
+          <span className="relative w-[64px] shrink-0 aspect-[5/7.4] rounded-[6px] bg-[linear-gradient(160deg,#2b2f35,#1a1d21)] ring-1 ring-white/15 grid place-items-center overflow-hidden transition-transform duration-300 group-hover:-rotate-3 group-hover:scale-105">
+            <span className="tcard-holo absolute inset-0 opacity-30 mix-blend-color-dodge" />
+            <Mark className="size-7" />
+          </span>
+          <span className="flex-1">
+            <span className="block font-display text-xl font-semibold">Tienes un sobre nuevo</span>
+            <span className="block text-sm text-muted mt-0.5">{hand.length} cartas para la jornada {md}. Ábrelo.</span>
+          </span>
+        </button>
+      )}
+
+      {hand.length > 0 && !sealed && (
         <section>
           <SectionTitle>En la mano</SectionTitle>
-          <div className="-mx-4 px-4 sm:mx-0 sm:px-0 flex sm:grid sm:grid-cols-3 lg:grid-cols-5 gap-3 overflow-x-auto no-scrollbar snap-x pb-2">
+          <div className="-mx-4 px-4 sm:mx-0 sm:px-0 flex sm:grid sm:grid-cols-3 lg:grid-cols-4 gap-3 overflow-x-auto no-scrollbar snap-x pb-3 pt-1">
             <AnimatePresence>
               {hand.map((c, i) => (
                 <motion.button
@@ -88,17 +106,23 @@ export default function Cartas() {
                   initial={{ opacity: 0, y: 30, rotate: (i - 2) * 3 }}
                   animate={{ opacity: 1, y: 0, rotate: 0, transition: { ...spring, delay: i * 0.06 } }}
                   exit={{ opacity: 0, scale: 0.8, y: -40 }}
-                  whileHover={{ y: -6 }}
                   whileTap={{ scale: 0.97 }}
                   onClick={() => (open ? setSel(c) : toast("La fase de cartas aún no está abierta", "error"))}
-                  className="snap-start shrink-0 w-[180px] sm:w-auto text-left"
+                  className="snap-start shrink-0 w-[172px] sm:w-auto text-left"
                 >
-                  <CardFace def={CARDS[c.type]} small className="h-[230px]" />
+                  <TradingCard def={CARDS[c.type]} />
                 </motion.button>
               ))}
             </AnimatePresence>
           </div>
         </section>
+      )}
+
+      {DEV && (
+        <div className="flex gap-4 text-sm text-muted">
+          <button className="hover:text-fg" onClick={() => setOpening(drawPack().map((id) => CARDS[id]))}>Abrir sobre de prueba</button>
+          <a className="hover:text-fg" href="/cartas?galeria">Ver todas las cartas</a>
+        </div>
       )}
 
       {state.incoming.length > 0 && (
@@ -120,12 +144,19 @@ export default function Cartas() {
           <SectionTitle>Jugadas</SectionTitle>
           <div className="flex flex-col gap-2">
             {played.map((c) => (
-              <Glass key={c.id} className="p-3.5 flex items-center gap-3">
-                <span className="font-display text-lg font-semibold">{CARDS[c.type]?.name}</span>
-                <span className="text-sm text-muted flex-1 truncate">
-                  {c.targetUserId && `→ ${names.get(c.targetUserId)}`} {c.targetPlayerId && `· ${players.get(c.targetPlayerId)?.shortName ?? ""}`}
+              <Glass key={c.id} className="p-3 flex items-center gap-3">
+                <span className="w-9 shrink-0">{CARDS[c.type] && <MiniCard def={CARDS[c.type]} />}</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block font-display text-lg font-semibold leading-tight">{CARDS[c.type]?.name}</span>
+                  <span className="block text-sm text-muted truncate">
+                    {c.targetUserId && `→ ${names.get(c.targetUserId)}`} {c.targetPlayerId && `· ${players.get(c.targetPlayerId)?.shortName ?? ""}`}
+                  </span>
                 </span>
-                <Outcome outcome={c.outcome} />
+                {open && !c.outcome && c.matchday === md ? (
+                  <Button size="sm" variant="ghost" onClick={() => unplay(c)}>Retirar</Button>
+                ) : (
+                  <Outcome outcome={c.outcome} />
+                )}
               </Glass>
             ))}
           </div>
@@ -133,6 +164,9 @@ export default function Cartas() {
       )}
 
       <PlaySheet card={sel} onClose={() => setSel(null)} onPlay={play} />
+      <AnimatePresence>
+        {opening && <PackOpening key="pack" cards={opening} matchday={md} onDone={markSeen} />}
+      </AnimatePresence>
     </Page>
   );
 }
@@ -175,7 +209,7 @@ function PlaySheet({ card, onClose, onPlay }: { card: Card | null; onClose: () =
     <Sheet open={!!card} onClose={close}>
       {card && def && (
         <div className="pt-3 flex flex-col gap-4">
-          <motion.div layoutId={`card-${card.id}`}><CardFace def={def} /></motion.div>
+          <motion.div layoutId={`card-${card.id}`} className="mx-auto w-full max-w-[300px]"><TradingCard def={def} size="lg" /></motion.div>
           {def.target === "none" && <Button size="lg" onClick={() => onPlay(card, {})}>Jugar carta</Button>}
           {pending && (
             <Confirm
@@ -235,7 +269,7 @@ function Confirm({ card, userName, player, onBack, onPlay }: { card: CardDef; us
           {player && !userName && <p className="text-sm text-muted">tu jugador</p>}
         </div>
       </div>
-      <p className="text-sm text-muted mt-3">{attack ? "Nadie lo sabrá hasta que empiece la jornada." : "Se aplica al cerrar la jornada."}</p>
+      <p className="text-sm text-muted mt-3">{attack ? "Nadie lo sabrá hasta que empiece la jornada." : "Se aplica al cerrar la jornada."} Puedes retirarla hasta el cierre.</p>
       <div className="mt-4 flex gap-2">
         <Button variant="quiet" onClick={onBack}>Atrás</Button>
         <Button size="lg" variant={attack ? "red" : "primary"} className="flex-1" onClick={onPlay}>Jugar {card.name}</Button>
@@ -265,5 +299,20 @@ function TargetList({ title, players, onPick, captain, blockCaptain, onBack }: {
         })}
       </div>
     </div>
+  );
+}
+
+function Gallery() {
+  const [opening, setOpening] = useState<CardDef[] | null>(null);
+  return (
+    <Page className="flex flex-col gap-5">
+      <h1 className="font-display text-[36px] font-semibold leading-none">Todas las cartas</h1>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+        {CARD_LIST.map((d) => (
+          <button key={d.id} onClick={() => setOpening([d])} className="text-left"><TradingCard def={d} /></button>
+        ))}
+      </div>
+      <AnimatePresence>{opening && <PackOpening key="p" cards={opening} onDone={() => setOpening(null)} />}</AnimatePresence>
+    </Page>
   );
 }
