@@ -16,6 +16,7 @@ export function appUrl() {
 export async function sendMail(m: Mail): Promise<{ ok: boolean; id?: string; error?: string }> {
   const key = process.env.RESEND_API_KEY;
   if (!key) {
+    if (process.env.VERCEL) return { ok: false, error: "RESEND_API_KEY missing" };
     const dir = path.join(process.cwd(), ".data", "outbox");
     await mkdir(dir, { recursive: true });
     const file = path.join(dir, `${Date.now()}-${m.to.replace(/[^a-z0-9]/gi, "_")}.html`);
