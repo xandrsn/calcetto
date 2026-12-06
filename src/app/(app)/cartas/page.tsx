@@ -16,7 +16,7 @@ import { IconStar } from "@/components/icons";
 import { Mark } from "@/components/shell";
 
 const DEV = process.env.NODE_ENV !== "production";
-const seenKey = (md?: number) => `calcetto:pack:${md ?? 0}`;
+const seenKey = (md?: number) => `pachanga:pack:${md ?? 0}`;
 
 export default function Cartas() {
   const { state, players, mutate, toast } = useStore();

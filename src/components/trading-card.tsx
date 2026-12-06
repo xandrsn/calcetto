@@ -8,7 +8,7 @@ import { CardArt } from "./card-art";
 import { Mark } from "./shell";
 
 /**
- * Calcetto trading cards. Rarity is a material, not a hue:
+ * Pachanga trading cards. Rarity is a material, not a hue:
  * common = matte slate, uncommon = brushed silver, rare = silver + holo art,
  * epic = pearl foil + full holo, legendary = gold foil.
  */
@@ -95,7 +95,7 @@ export function TradingCard({ def, size = "sm", interactive = true, className }:
 
           {!sm && (
             <div className="mt-auto pt-2 border-t border-white/10 flex items-center justify-between text-[#f3f1e7]/50 tabular text-[11px]">
-              <span>Calcetto 25/26</span>
+              <span>Pachanga 25/26</span>
               <span>{num}/{CARD_LIST.length}</span>
             </div>
           )}
@@ -260,7 +260,7 @@ function SealedPack({ matchday, count }: { matchday?: number; count: number }) {
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
             <Mark className="size-20" />
             <div>
-              <p className="font-display text-[30px] font-semibold leading-none lowercase">calcetto</p>
+              <p className="font-display text-[30px] font-semibold leading-none lowercase">pachanga</p>
               <p className="mt-2 text-sm text-muted">Sobre de la jornada {matchday ?? ""}</p>
             </div>
             <span className="rounded-full border border-white/15 px-3 py-1 text-xs text-muted">{count} cartas</span>

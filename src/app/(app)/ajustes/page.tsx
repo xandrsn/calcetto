@@ -35,6 +35,11 @@ export default function Ajustes() {
   async function toggle(key: string, value: boolean) {
     await mutate((st) => ({ ...st, me: st.me && { ...st.me, notify: { ...st.me.notify, [key]: value } } }), () => api("/api/me", { method: "PATCH", body: { notify: { [key]: value } } })).catch(() => {});
   }
+  async function replayTour() {
+    await api("/api/me", { method: "PATCH", body: { tutorial: "again" } }).catch(() => {});
+    await refresh().catch(() => {});
+    router.push("/");
+  }
   async function setPick(id: string) {
     try {
       await api("/api/me", { method: "PATCH", body: { [pickFor!]: id } });
@@ -106,6 +111,14 @@ export default function Ajustes() {
           <IconChevron className="size-4 text-faint" />
         </Link>
       )}
+
+      <button onClick={replayTour} className="glass rounded-[20px] p-5 flex items-center gap-3 text-left">
+        <span className="flex-1">
+          <span className="block font-medium">Cómo funciona Pachanga</span>
+          <span className="block text-sm text-muted">Repasa el tutorial: fases, plantilla, cartas y peña.</span>
+        </span>
+        <IconChevron className="size-4 text-faint" />
+      </button>
 
       <Button variant="danger" onClick={logout} className="self-start">Cerrar sesión</Button>
 

@@ -6,9 +6,9 @@ const display = Bricolage_Grotesque({ subsets: ["latin"], axes: ["wdth", "opsz"]
 const body = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-body" });
 
 export const metadata: Metadata = {
-  title: "Calcetto",
+  title: "Pachanga",
   description: "Fantasy de LaLiga para la peña.",
-  appleWebApp: { capable: true, title: "Calcetto", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Pachanga", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

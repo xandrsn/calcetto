@@ -1,4 +1,4 @@
-# Calcetto web: estado y siguientes pasos (pausado 2026-12-04)
+# Pachanga web: estado y siguientes pasos (pausado 2026-12-04)
 
 ## Hecho
 - Next 16.5 + Tailwind 4 + Drizzle. Postgres en prod (DATABASE_URL); PGlite local en `.data/` (se migra solo).
@@ -33,7 +33,7 @@
    - Pantallas: Login, Bienvenida (nombre de usuario), Inicio, Plantilla (campo + fotos), Jornada (quiniela/apuestas), Cartas, Clasificación, Rival, Ajustes (avisos), Admin.
    - Avatar con iniciales y colores del club cuando no hay foto (~60 % de los jugadores).
 3. `vercel.json` con un cron diario y `.github/workflows/tick.yml` que llame a /api/cron cada 15 min (el plan Hobby solo permite cron diario).
-4. Repo: rama `web-redesign` en `calcetto`; mover Flutter a `legacy/flutter/` y la app Next a la raíz.
+4. Repo: rama `web-redesign` en `pachanga`; mover Flutter a `legacy/flutter/` y la app Next a la raíz.
 5. Necesito del usuario:
    - Login en Vercel y crear Neon Postgres (DATABASE_URL).
    - Cuenta en Resend y dominio verificado (RESEND_API_KEY, EMAIL_FROM).

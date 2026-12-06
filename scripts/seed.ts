@@ -65,7 +65,7 @@ async function demo(db: Awaited<ReturnType<typeof getDb>>, now: Date) {
   // Bias towards players with photos and appearances so the demo looks alive.
   const score = (p: (typeof pool)[number]) => (p.photoUrl ? 2 : 0) + p.appearances / 10 + Math.random() * 1.5;
   for (const [i, name] of names.entries()) {
-    const email = `demo${i + 1}@calcetto.local`;
+    const email = `demo${i + 1}@pachanga.local`;
     const [exists] = await db.select().from(S.users).where(eq(S.users.email, email));
     if (exists) continue;
     const id = randomUUID();

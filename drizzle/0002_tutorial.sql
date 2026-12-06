@@ -1,0 +1,2 @@
+ALTER TABLE "users" ALTER COLUMN "notify" SET DEFAULT '{"phases":true,"results":true,"attacks":false,"schedule":true,"chat":true}'::jsonb;--> statement-breakpoint
+ALTER TABLE "users" ADD COLUMN "tutorial_done_at" timestamp with time zone;

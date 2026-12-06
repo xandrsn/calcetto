@@ -6,7 +6,7 @@
  */
 
 const WD = "https://www.wikidata.org/w/api.php";
-const UA = { "User-Agent": "calcetto/2.0 (private fantasy league; photo lookup)" };
+const UA = { "User-Agent": "pachanga/2.0 (private fantasy league; photo lookup)" };
 const FOOTBALLER = "Q937857";
 
 async function wd<T>(params: Record<string, string>): Promise<T> {

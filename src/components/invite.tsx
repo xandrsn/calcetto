@@ -11,7 +11,7 @@ export const fmtCode = (c: string) => `${c.slice(0, 3)} ${c.slice(3)}`;
 /** The league code, big, with copy and share. Used on creation and inside the app. */
 export function InviteCode({ code, league, className }: { code: string; league: string; className?: string }) {
   const [copied, setCopied] = useState(false);
-  const text = `Únete a mi liga «${league}» en Calcetto: entra en ${typeof window !== "undefined" ? window.location.origin : ""} y usa el código ${code}`;
+  const text = `Únete a mi liga «${league}» en Pachanga: entra en ${typeof window !== "undefined" ? window.location.origin : ""} y usa el código ${code}`;
   async function copy() {
     try {
       await navigator.clipboard.writeText(code);

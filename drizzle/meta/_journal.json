@@ -15,6 +15,13 @@
       "when": 1796510414565,
       "tag": "0001_leagues",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796520532803,
+      "tag": "0002_tutorial",
+      "breakpoints": true
     }
   ]
 }

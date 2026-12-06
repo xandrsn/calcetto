@@ -5,7 +5,7 @@
 import type { FixtureStatus } from "@/lib/db/schema";
 
 const BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1";
-const HEADERS = { "User-Agent": "Mozilla/5.0 (calcetto)", Accept: "application/json" };
+const HEADERS = { "User-Agent": "Mozilla/5.0 (pachanga)", Accept: "application/json" };
 
 async function get<T>(path: string, attempt = 0): Promise<T> {
   const res = await fetch(`${BASE}${path}`, { headers: HEADERS, cache: "no-store" });

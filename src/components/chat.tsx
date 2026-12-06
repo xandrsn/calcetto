@@ -15,7 +15,7 @@ type Act = { id: number; kind: string; message: string; createdAt: string; userI
 // ── Unread ──────────────────────────────────────────────────────────────────
 // The chat panel (always mounted: rail on desktop, hidden on phones) reports
 // the newest message from someone else; it marks it read only when visible.
-const SEEN = "calcetto:chat-seen";
+const SEEN = "pachanga:chat-seen";
 let latestOther = 0;
 const emit = () => window.dispatchEvent(new Event("chat:change"));
 function subscribe(cb: () => void) {

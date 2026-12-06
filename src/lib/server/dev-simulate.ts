@@ -6,7 +6,7 @@
  * matchday past its lock but not finished is locked as "en juego". Re-runnable.
  */
 import { randomUUID } from "node:crypto";
-import { and, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import type { DB } from "@/lib/db";
 import { schema as S } from "@/lib/db";
 import { CARDS, drawPack } from "@/lib/game/cards";
@@ -20,12 +20,14 @@ const shuffle = <T,>(xs: T[]) => [...xs].sort(() => Math.random() - 0.5);
 
 export async function simulateSeason(db: DB) {
   if (process.env.DATABASE_URL || process.env.VERCEL) throw new Error("local only");
+  // Test accounts from before the rename.
+  await db.update(S.users).set({ email: sql`replace(${S.users.email}, '@calcetto.local', '@pachanga.local')` }).where(sql`${S.users.email} like '%@calcetto.local'`);
   // The league the dev "aaa" login enters, with five rivals.
   if (!(await db.select().from(S.leagues).where(eq(S.leagues.id, LEAGUE))).length) {
     await db.insert(S.leagues).values({ id: LEAGUE, name: "Liga de pruebas", code: "PRUEBA" });
   }
   for (const [i, username] of ["aaa", "Nacho", "Sara", "Bea", "Rubén", "Álex"].entries()) {
-    const email = i === 0 ? "aaa@calcetto.local" : `dev${i}@calcetto.local`;
+    const email = i === 0 ? "aaa@pachanga.local" : `dev${i}@pachanga.local`;
     const [u] = await db.select().from(S.users).where(eq(S.users.email, email));
     if (!u) await db.insert(S.users).values({ id: randomUUID(), email, username, leagueId: LEAGUE, isAdmin: i === 0, leagueAdmin: i === 0 });
     else await db.update(S.users).set({ leagueId: LEAGUE }).where(eq(S.users.id, u.id));

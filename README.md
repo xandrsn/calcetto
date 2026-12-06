@@ -1,4 +1,4 @@
-# Calcetto
+# Pachanga
 
 Fantasy de LaLiga para la peña: plantilla de 16, capitán ×3, quiniela, apuestas y cartas de poder.
 Web (Next.js) con login por email y avisos por correo.

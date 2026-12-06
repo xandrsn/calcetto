@@ -70,6 +70,7 @@ export const users = pgTable(
     notify: jsonb("notify").$type<NotifyPrefs>().notNull().default(DEFAULT_NOTIFY),
     createdAt: ts("created_at").notNull().defaultNow(),
     lastSeenAt: ts("last_seen_at"),
+    tutorialDoneAt: ts("tutorial_done_at"), // null: show the first-run tour
   },
   (t) => [
     uniqueIndex("users_email_idx").on(t.email),

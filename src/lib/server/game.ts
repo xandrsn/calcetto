@@ -316,7 +316,7 @@ export async function appState(db: DB, userId: string, now = new Date()) {
 
   return {
     now,
-    me: me && { id: me.id, email: me.email, username: me.username, isAdmin: me.isAdmin, formation: me.formation, signingCards: me.signingCards, pichichiPick: me.pichichiPick, assistPick: me.assistPick, notify: me.notify, freeTransfers: !playedBefore, leagueAdmin: me.leagueAdmin },
+    me: me && { id: me.id, email: me.email, username: me.username, isAdmin: me.isAdmin, formation: me.formation, signingCards: me.signingCards, pichichiPick: me.pichichiPick, assistPick: me.assistPick, notify: me.notify, freeTransfers: !playedBefore, leagueAdmin: me.leagueAdmin, tutorial: !me.tutorialDoneAt },
     league: league && { id: league.id, name: league.name, code: league.code },
     retired,
     editable: mdView(ctx.editable),

@@ -10,7 +10,7 @@ import { appUrl, loginEmail, sendMail } from "./email";
  * mail app). First sign-in creates the account; the username comes next.
  */
 
-const COOKIE = "calcetto_session";
+const COOKIE = "pachanga_session";
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 15;
 
@@ -99,7 +99,7 @@ async function getOrCreateUser(email: string) {
   const db = await getDb();
   const [u] = await db.select().from(S.users).where(eq(S.users.email, email));
   if (u) return u;
-  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(S.users).where(sql`${S.users.email} not like '%@calcetto.local'`);
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(S.users).where(sql`${S.users.email} not like '%@pachanga.local'`);
   const admins = (process.env.ADMIN_EMAILS ?? "").split(",").map(normEmail).filter(Boolean);
   const [created] = await db
     .insert(S.users)
@@ -158,7 +158,7 @@ export async function devLogin() {
   const leagueId = "lg_dev";
   const [lg] = await db.select().from(S.leagues).where(eq(S.leagues.id, leagueId));
   if (!lg) await db.insert(S.leagues).values({ id: leagueId, name: "Liga de pruebas", code: "PRUEBA" });
-  const email = "aaa@calcetto.local";
+  const email = "aaa@pachanga.local";
   let [u] = await db.select().from(S.users).where(eq(S.users.email, email));
   if (!u) {
     [u] = await db.insert(S.users).values({ id: randomUUID(), email, username: "aaa", isAdmin: true, leagueId, leagueAdmin: true }).returning();
@@ -167,7 +167,7 @@ export async function devLogin() {
     await db.update(S.users).set({ leagueId, leagueAdmin: true, isAdmin: true }).where(eq(S.users.id, u.id));
   }
   // Rivals: copies of the seeded demo managers' squads, living only in this league.
-  const rivals = await db.select().from(S.users).where(sql`${S.users.email} like 'demo%@calcetto.local'`);
+  const rivals = await db.select().from(S.users).where(sql`${S.users.email} like 'demo%@pachanga.local'`);
   const names = ["Nacho", "Sara", "Bea", "Rubén", "Álex"];
   for (const [i, d] of rivals.entries()) {
     const cloneEmail = d.email.replace("demo", "dev");

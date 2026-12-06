@@ -25,7 +25,7 @@ export default function Plantilla() {
 function Draft() {
   const { state, playerList, players, refresh, toast } = useStore();
   // The draft survives reloads and tab switches: kept in localStorage until saved.
-  const key = `calcetto:draft:${state!.me?.id}`;
+  const key = `pachanga:draft:${state!.me?.id}`;
   const stored = useMemo(() => {
     try {
       return JSON.parse(localStorage.getItem(key) ?? "null") as { picked: string[]; formation: string } | null;

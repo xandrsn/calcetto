@@ -5,7 +5,7 @@ import * as schema from "./schema";
 
 export type DB = PostgresJsDatabase<typeof schema>;
 
-const g = globalThis as unknown as { __calcettoDb?: Promise<DB> };
+const g = globalThis as unknown as { __pachangaDb?: Promise<DB> };
 
 /**
  * Production: DATABASE_URL (Neon / any Postgres).
@@ -31,8 +31,8 @@ async function create(): Promise<DB> {
 }
 
 export function getDb(): Promise<DB> {
-  g.__calcettoDb ??= create();
-  return g.__calcettoDb;
+  g.__pachangaDb ??= create();
+  return g.__pachangaDb;
 }
 
 export { schema };

@@ -4,7 +4,7 @@ import { schema as S } from "@/lib/db";
 import { GameError } from "@/lib/server/game";
 import type { NotifyPrefs } from "@/lib/db/schema";
 
-type Body = { username?: string; notify?: Partial<NotifyPrefs>; pichichiPick?: string | null; assistPick?: string | null };
+type Body = { username?: string; notify?: Partial<NotifyPrefs>; pichichiPick?: string | null; assistPick?: string | null; tutorial?: "done" | "again" };
 
 export const PATCH = handler<Body>(async ({ db, user, body }) => {
   const set: Partial<typeof S.users.$inferInsert> = {};
@@ -15,6 +15,7 @@ export const PATCH = handler<Body>(async ({ db, user, body }) => {
     if (taken) throw new GameError("username_taken", 409);
     set.username = name;
   }
+  if (body.tutorial) set.tutorialDoneAt = body.tutorial === "done" ? new Date() : null;
   if (body.notify) set.notify = { ...user.notify, ...body.notify };
   // Season picks can change until the first matchday the manager plays locks.
   if (body.pichichiPick !== undefined || body.assistPick !== undefined) {

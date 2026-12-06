@@ -21,7 +21,7 @@ async function sendGmail(m: Mail, user: string, pass: string) {
     const nodemailer = await import("nodemailer");
     gmail = nodemailer.createTransport({ service: "gmail", auth: { user, pass: pass.replace(/\s+/g, "") } });
   }
-  const info = await gmail.sendMail({ from: { name: "Calcetto", address: user }, to: m.to, subject: m.subject, html: m.html, text: m.text });
+  const info = await gmail.sendMail({ from: { name: "Pachanga", address: user }, to: m.to, subject: m.subject, html: m.html, text: m.text });
   return { ok: true, id: info.messageId };
 }
 
@@ -52,7 +52,7 @@ export async function sendMail(m: Mail): Promise<{ ok: boolean; id?: string; err
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: process.env.EMAIL_FROM ?? "Calcetto <onboarding@resend.dev>",
+      from: process.env.EMAIL_FROM ?? "Pachanga <onboarding@resend.dev>",
       to: [m.to],
       subject: m.subject,
       html: m.html,
@@ -85,12 +85,12 @@ export function layout(opts: { preheader: string; title: string; body: string; c
 <span style="display:none;max-height:0;overflow:hidden">${esc(opts.preheader)}</span>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b0f0c;padding:32px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#141a16;border:1px solid #26302a;border-radius:20px">
-<tr><td style="padding:28px 32px 4px;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#8a978f">Calcetto</td></tr>
+<tr><td style="padding:28px 32px 4px;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#8a978f">Pachanga</td></tr>
 <tr><td style="padding:6px 32px 8px;font-size:24px;line-height:1.25;font-weight:650;color:#ffffff">${esc(opts.title)}</td></tr>
 <tr><td style="padding:8px 32px 20px;font-size:15px;line-height:1.6;color:#c9d2cc">${opts.body}</td></tr>
 ${cta}
 </table>
-<p style="max-width:520px;font-size:12px;line-height:1.5;color:#6b766f;margin:18px auto 0">${opts.footer ?? `Recibes esto porque juegas en Calcetto. <a href="${appUrl()}/ajustes" style="color:#8a978f">Ajusta tus avisos</a>.`}</p>
+<p style="max-width:520px;font-size:12px;line-height:1.5;color:#6b766f;margin:18px auto 0">${opts.footer ?? `Recibes esto porque juegas en Pachanga. <a href="${appUrl()}/ajustes" style="color:#8a978f">Ajusta tus avisos</a>.`}</p>
 </td></tr></table></body></html>`;
 }
 
@@ -98,9 +98,9 @@ export function loginEmail(code: string, link: string): Mail & { to: "" } {
   const body = `Tu código para entrar:<div style="margin:18px 0 6px;font-size:34px;letter-spacing:.32em;font-weight:700;color:#ffffff;font-family:ui-monospace,Menlo,Consolas,monospace">${code}</div><span style="color:#8a978f;font-size:13px">Caduca en 15 minutos. Si no lo has pedido tú, ignora este correo.</span>`;
   return {
     to: "",
-    subject: `${code} es tu código de Calcetto`,
-    html: layout({ preheader: `Código: ${code}`, title: "Entra en Calcetto", body, cta: { label: "Entrar con un toque", href: link }, footer: "Este enlace solo sirve una vez." }),
-    text: `Tu código de Calcetto: ${code}\nO entra directamente: ${link}\nCaduca en 15 minutos.`,
+    subject: `${code} es tu código de Pachanga`,
+    html: layout({ preheader: `Código: ${code}`, title: "Entra en Pachanga", body, cta: { label: "Entrar con un toque", href: link }, footer: "Este enlace solo sirve una vez." }),
+    text: `Tu código de Pachanga: ${code}\nO entra directamente: ${link}\nCaduca en 15 minutos.`,
   };
 }
 

@@ -8,6 +8,7 @@ import { useStore } from "@/lib/client/store";
 import { Countdown, spring, useNow } from "./ui";
 import { IconAdmin, IconCalendar, IconCards, IconChat, IconHome, IconPitch, IconSettings, IconTrophy } from "./icons";
 import { ChatPanel, useChatUnread } from "./chat";
+import { Tour } from "./tour";
 
 const NAV = [
   { href: "/", label: "Inicio", icon: IconHome },
@@ -34,13 +35,13 @@ export function Wordmark({ className }: { className?: string }) {
   return (
     <span className={clsx("inline-flex items-center gap-2", className)}>
       <Mark />
-      <span className="font-display text-[22px] font-bold leading-none">calcetto</span>
+      <span className="font-display text-[22px] font-bold leading-none">pachanga</span>
     </span>
   );
 }
 
 /** Where the matchday stands, in one line. Colour = phase. */
-export function PhaseChip({ className }: { className?: string }) {
+export function PhaseChip({ className, ...rest }: { className?: string; "data-tour"?: string }) {
   const { state } = useStore();
   const now = useNow(30_000);
   if (!state) return null;
@@ -68,7 +69,7 @@ export function PhaseChip({ className }: { className?: string }) {
   // One matchday being played while the next one is already open: say both.
   if (l && e && l.number !== e.number) {
     return (
-      <span className={clsx("inline-flex items-center gap-2 text-[13px] leading-none whitespace-nowrap", className)}>
+      <span {...rest} className={clsx("inline-flex items-center gap-2 text-[13px] leading-none whitespace-nowrap", className)}>
         <span className="size-2 rounded-full bg-good animate-pulse" />
         <span className="font-semibold">J{l.number}</span>
         <span className="text-muted">en juego</span>
@@ -80,7 +81,7 @@ export function PhaseChip({ className }: { className?: string }) {
     );
   }
   return (
-    <span className={clsx("inline-flex items-center gap-2 text-[13px] leading-none", className)}>
+    <span {...rest} className={clsx("inline-flex items-center gap-2 text-[13px] leading-none", className)}>
       <span className={clsx("size-2 rounded-full", dot, urgent && "animate-pulse")} />
       {n && <span className="font-semibold">Jornada {n}</span>}
       <span className="text-muted">{what}</span>
@@ -114,6 +115,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh">
       <Toasts />
+      <Tour />
       {/* Desktop sidebar: a quiet column, not a floating card. */}
       <aside className="hidden lg:flex fixed inset-y-0 left-0 w-[232px] flex-col px-5 py-7 border-r border-line">
         <Link href="/" className="px-2"><Wordmark /></Link>
@@ -121,7 +123,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           {nav.map((n) => {
             const on = active(path, n.href);
             return (
-              <Link key={n.href} href={n.href} className={clsx("relative flex items-center gap-3 h-10 pl-4 pr-2 text-[15px] transition-colors duration-200", on ? "text-fg font-semibold" : "text-muted hover:text-fg")}>
+              <Link key={n.href} href={n.href} data-tour={n.href} className={clsx("relative flex items-center gap-3 h-10 pl-4 pr-2 text-[15px] transition-colors duration-200", on ? "text-fg font-semibold" : "text-muted hover:text-fg")}>
                 {on && <motion.span layoutId="side-nav" transition={spring} className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-accent" />}
                 <n.icon className="size-[18px]" />
                 {n.label}
@@ -143,22 +145,22 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className="flex items-center justify-between gap-2">
           <Link href="/"><Wordmark /></Link>
           <div className="flex items-center">
-            <Link href="/chat" aria-label="Chat" className={clsx("relative size-10 grid place-items-center rounded-full transition-colors", path === "/chat" ? "text-fg bg-white/[0.08]" : "text-muted hover:text-fg")}><IconChat className="size-[22px]" />{unread && path !== "/chat" && <span className="absolute top-2 right-2 size-2.5 rounded-full bg-fg ring-2 ring-[#17191c]" aria-label="Mensajes nuevos" />}</Link>
+            <Link href="/chat" aria-label="Chat" data-tour="chat" className={clsx("relative size-10 grid place-items-center rounded-full transition-colors", path === "/chat" ? "text-fg bg-white/[0.08]" : "text-muted hover:text-fg")}><IconChat className="size-[22px]" />{unread && path !== "/chat" && <span className="absolute top-2 right-2 size-2.5 rounded-full bg-fg ring-2 ring-[#17191c]" aria-label="Mensajes nuevos" />}</Link>
             <Link href="/ajustes" aria-label="Ajustes" className={clsx("size-10 grid place-items-center rounded-full transition-colors", path === "/ajustes" ? "text-fg bg-white/[0.08]" : "text-muted hover:text-fg")}><IconSettings className="size-[22px]" /></Link>
           </div>
         </div>
-        <PhaseChip className="mt-3" />
+        <PhaseChip className="mt-3" data-tour="phase" />
       </header>
 
       <div className="lg:pl-[232px] xl:pr-[340px]">
         <main className="mx-auto max-w-[820px] px-4 sm:px-6 lg:px-10 pt-3 lg:pt-9 pb-32 lg:pb-16">
-          <div className="hidden lg:flex mb-8"><PhaseChip /></div>
+          <div className="hidden lg:flex mb-8"><PhaseChip data-tour="phase" /></div>
           {children}
         </main>
       </div>
 
       {/* Desktop chat rail */}
-      <aside className="hidden xl:flex fixed inset-y-0 right-0 w-[340px] flex-col border-l border-line bg-black/10">
+      <aside data-tour="chat" className="hidden xl:flex fixed inset-y-0 right-0 w-[340px] flex-col border-l border-line bg-black/10">
         <ChatPanel />
       </aside>
 
@@ -168,7 +170,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           {NAV.map((n) => {
             const on = active(path, n.href);
             return (
-              <Link key={n.href} href={n.href} className={clsx("relative flex flex-col items-center justify-center gap-1 h-[60px] text-[11px] transition-colors duration-200", on ? "text-fg font-semibold" : "text-faint")}>
+              <Link key={n.href} href={n.href} data-tour={n.href} className={clsx("relative flex flex-col items-center justify-center gap-1 h-[60px] text-[11px] transition-colors duration-200", on ? "text-fg font-semibold" : "text-faint")}>
                 {on && <motion.span layoutId="tab-nav" transition={spring} className="absolute top-0 h-[3px] w-8 rounded-b-full bg-accent" />}
                 <motion.span animate={{ y: on ? -1 : 0 }} transition={spring}><n.icon className="size-[22px]" /></motion.span>
                 {n.label}
