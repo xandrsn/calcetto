@@ -184,10 +184,10 @@ function LiveCard() {
   const fx = st.fixtures.filter((f) => f.matchday === l.number);
   const finished = fx.filter((f) => f.status === "finished").length;
   const playing = fx.filter((f) => f.status === "live").length;
-  const ratings = new Map(st.liveStats.map((r) => [r.playerId, r.ratingOverride ?? r.rating]));
+  const points = new Map(st.liveStats.map((r) => [r.playerId, r.pointsOverride ?? r.points]));
   const cap = st.liveLineup?.captain ? players.get(st.liveLineup.captain) : undefined;
-  const capRating = cap ? ratings.get(cap.id) : undefined;
-  const rated = (st.liveLineup?.starters ?? []).filter((id) => ratings.get(id) != null).length;
+  const capPts = cap ? points.get(cap.id) : undefined;
+  const rated = (st.liveLineup?.starters ?? []).filter((id) => points.get(id) != null).length;
   return (
     <Link href="/plantilla" className="group block">
       <Glass className="p-5 flex items-center gap-4">
@@ -199,7 +199,7 @@ function LiveCard() {
           <p className="font-display text-xl font-semibold leading-tight">Jornada {l.number} en juego</p>
           <p className="text-sm text-muted mt-0.5">
             {finished} de {fx.length} partidos terminados{playing ? `, ${playing} en directo` : ""}.{" "}
-            {st.liveLineup ? (cap ? <>Tu capitán, {cap.shortName}, {capRating != null ? <>lleva un <span className="text-fg font-semibold tabular">{capRating.toFixed(1)}</span></> : "aún no ha jugado"}.</> : `${rated} de ${st.liveLineup.starters.length} titulares con nota.`) : "No tenías equipo en esta jornada."}
+            {st.liveLineup ? (cap ? <>Tu capitán, {cap.shortName}, {capPts != null ? <>lleva <span className="text-fg font-semibold tabular">{capPts} {Math.abs(capPts) === 1 ? "punto" : "puntos"}</span> (×3)</> : "aún no ha jugado"}.</> : `${rated} de ${st.liveLineup.starters.length} titulares ya han jugado.`) : "No tenías equipo en esta jornada."}
           </p>
         </div>
         <IconChevron className="size-4 text-faint transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-fg" />

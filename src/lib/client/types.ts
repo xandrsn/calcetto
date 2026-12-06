@@ -1,3 +1,4 @@
+import type { matchdayFeed } from "@/lib/server/bets";
 import type { appState } from "@/lib/server/game";
 
 type Jsonify<T> = T extends Date ? string : T extends (infer U)[] ? Jsonify<U>[] : T extends object ? { [K in keyof T]: Jsonify<T[K]> } : T;
@@ -10,6 +11,9 @@ export type Card = AppState["cards"][number];
 export type Player = {
   id: string; name: string; shortName: string; teamId: string; position: "GK" | "DEF" | "MID" | "FWD";
   jersey: string | null; age: number | null; nationality: string | null; photoUrl: string | null; photoCredit: string | null;
-  goals: number; assists: number; appearances: number; ratingSum: number; retired: boolean; active: boolean;
+  goals: number; assists: number; appearances: number; pointsSum: number; retired: boolean; active: boolean;
 };
 export type Team = { id: string; name: string; short: string; color: string; altColor: string; logo: string | null };
+
+export type MatchdayFeed = Jsonify<Awaited<ReturnType<typeof matchdayFeed>>>;
+export type FeedBet = MatchdayFeed["bets"][number];

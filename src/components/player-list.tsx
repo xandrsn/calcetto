@@ -8,7 +8,8 @@ import { ownershipPct } from "@/lib/game/rules";
 import { Crest, PlayerAvatar, POS_TONE } from "./player";
 import { IconSearch } from "./icons";
 
-export const avgRating = (p: Player) => (p.appearances ? p.ratingSum / p.appearances : 0);
+/** Average fantasy points per match played. */
+export const avgPoints = (p: Player) => (p.appearances ? p.pointsSum / p.appearances : 0);
 
 export function usePlayerSearch(pool: Player[]) {
   const [q, setQ] = useState("");
@@ -23,8 +24,8 @@ export function usePlayerSearch(pool: Player[]) {
       .filter((p) => !gone.has(p.id) && (!team || p.teamId === team) && (!f || p.name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().includes(f)))
       .sort((a, b) =>
         sort === "goals" ? b.goals + b.assists * 0.6 - (a.goals + a.assists * 0.6) :
-        sort === "rare" ? (own?.counts[a.id] ?? 0) - (own?.counts[b.id] ?? 0) || avgRating(b) - avgRating(a) :
-        avgRating(b) * Math.min(1, b.appearances / 5) - avgRating(a) * Math.min(1, a.appearances / 5),
+        sort === "rare" ? (own?.counts[a.id] ?? 0) - (own?.counts[b.id] ?? 0) || avgPoints(b) - avgPoints(a) :
+        avgPoints(b) * Math.min(1, b.appearances / 5) - avgPoints(a) * Math.min(1, a.appearances / 5),
       );
   }, [pool, q, team, sort, own, gone]);
   return { list, q, setQ, team, setTeam, sort, setSort };
@@ -44,7 +45,7 @@ export function SearchBar({ s }: { s: ReturnType<typeof usePlayerSearch> }) {
           {[...teams.values()].sort((a, b) => a.name.localeCompare(b.name)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
         <select value={s.sort} onChange={(e) => s.setSort(e.target.value as never)} className="h-11 rounded-[10px] bg-black/15 ring-1 ring-inset ring-white/10 px-2.5 text-[16px] outline-none">
-          <option value="form">Mejor nota</option>
+          <option value="form">Más puntos</option>
           <option value="goals">Goles y asist.</option>
           <option value="rare">Menos elegidos</option>
         </select>
@@ -57,7 +58,7 @@ export function PlayerRow({ p, selected, disabled, onClick, right }: { p: Player
   const { teams, state } = useStore();
   const owners = state?.ownership.counts[p.id] ?? 0;
   const pct = ownershipPct(owners + 1, Math.max(1, state?.ownership.users ?? 1));
-  const r = avgRating(p);
+  const r = avgPoints(p);
   return (
     <button
       onClick={onClick}
@@ -82,7 +83,7 @@ export function PlayerRow({ p, selected, disabled, onClick, right }: { p: Player
       </span>
       {right ?? (
         <span className="text-right shrink-0">
-          <span className="block font-display text-xl font-semibold leading-none">{r ? r.toFixed(1) : "–"}</span>
+          <span className="block font-display text-xl font-semibold leading-none tabular" title="Puntos por partido">{p.appearances ? r.toFixed(1) : "–"}</span>
           <span className="block text-[11px] text-muted mt-1 tabular" title="Porcentaje de sus puntos que te llevarías según cuántos lo tienen">{Math.round(pct * 100)}%</span>
         </span>
       )}

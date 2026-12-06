@@ -1,15 +1,16 @@
 /**
- * Scoring constants and pure rules. Values match SCORING.md of the original
- * app (kRatingBase, kBetStake, kQuinielaCorrectPts, …) so the game plays the same.
+ * Scoring constants and pure rules. Player points follow LaLiga Fantasy's
+ * table (as far as ESPN's box score allows); everything else is sized to that
+ * scale, roughly 40–60 team points a matchday.
  */
 
-export const RATING_BASE = 18;
 export const CAPTAIN_MULT = 3;
-export const BET_STAKE = 50;
-export const QUINIELA_CORRECT = 100;
-export const QUINIELA_PLENO = 500;
-export const SEASON_PICK_PTS = 100;
-export const ESTRENO_BONUS = 50;
+/** Each pick on a prop bet stakes this much; winners split the losers' stakes. */
+export const BET_STAKE = 3;
+export const QUINIELA_CORRECT = 5;
+export const QUINIELA_PLENO = 25;
+export const SEASON_PICK_PTS = 5;
+export const ESTRENO_BONUS = 8;
 
 export const POSITIONS = ["GK", "DEF", "MID", "FWD"] as const;
 export type Position = (typeof POSITIONS)[number];
@@ -45,36 +46,64 @@ export function signOf(home: number, away: number): Sign {
   return home > away ? "1" : away > home ? "2" : "X";
 }
 
+type Pos = "GK" | "DEF" | "MID" | "FWD";
+const byPos = (pos: string, v: Record<Pos, number>) => v[(pos in v ? pos : "MID") as Pos];
+
+/** The LaLiga Fantasy table, for the actions ESPN reports. Exported for the rules screen. */
+export const FANTASY = {
+  played: { under60: 1, from60: 2 },
+  goal: { GK: 6, DEF: 6, MID: 5, FWD: 4 } as Record<Pos, number>,
+  assist: 3,
+  cleanSheet: { GK: 4, DEF: 3, MID: 2, FWD: 1 } as Record<Pos, number>,
+  /** Per two goals conceded while on the pitch. */
+  conceded2: { GK: -2, DEF: -2, MID: -1, FWD: -1 } as Record<Pos, number>,
+  /** Keepers: per two saves. */
+  saves2: 1,
+  /** Per two shots. */
+  shots2: 1,
+  penaltySaved: 5,
+  penaltyMissed: -2,
+  ownGoal: -2,
+  yellow: -1,
+  secondYellow: -2,
+  red: -3,
+};
+
 /**
- * Match rating (1–10) from an ESPN box score. The original app expected the
- * admin to type ratings; deriving them keeps `rating × 18` fully automatic, and
- * the admin can still override any value.
+ * Fantasy points for one player in one match (null if he didn't play).
+ * Not covered, because ESPN doesn't publish them: dribbles, balls into the
+ * box, clearances, recoveries, losses, chances created, penalties won or
+ * conceded, and the newspaper rating.
  */
-export function deriveRating(s: {
+export function fantasyPoints(s: {
   position: string;
   minutes: number;
   goals: number;
   assists: number;
   yellow: number;
   red: number;
+  /** Goals conceded while on the pitch. */
   conceded: number;
-  teamGoals: number;
+  saves?: number;
+  shots?: number;
+  ownGoals?: number;
+  pensSaved?: number;
+  pensMissed?: number;
 }): number | null {
   if (s.minutes <= 0) return null;
-  let r = s.minutes >= 60 ? 6.0 : 5.6;
-  const goalW = s.position === "FWD" ? 1.0 : s.position === "MID" ? 1.2 : 1.4;
-  r += s.goals * goalW;
-  r += s.assists * 0.7;
-  const fullish = s.minutes >= 60;
-  if (s.conceded === 0 && fullish) {
-    r += s.position === "GK" ? 1.0 : s.position === "DEF" ? 0.8 : s.position === "MID" ? 0.2 : 0;
-  }
-  if ((s.position === "GK" || s.position === "DEF") && s.conceded >= 3) r -= 0.5;
-  if (s.teamGoals > s.conceded) r += 0.3;
-  else if (s.teamGoals < s.conceded) r -= 0.3;
-  r -= s.yellow * 0.3;
-  r -= s.red * 1.5;
-  return Math.round(Math.min(10, Math.max(3, r)) * 10) / 10;
+  const F = FANTASY;
+  let p = s.minutes >= 60 ? F.played.from60 : F.played.under60;
+  p += s.goals * byPos(s.position, F.goal);
+  p += s.assists * F.assist;
+  if (s.minutes >= 60 && s.conceded === 0) p += byPos(s.position, F.cleanSheet);
+  p += Math.floor(s.conceded / 2) * byPos(s.position, F.conceded2);
+  if (s.position === "GK") p += Math.floor((s.saves ?? 0) / 2) * F.saves2 + (s.pensSaved ?? 0) * F.penaltySaved;
+  p += Math.floor((s.shots ?? 0) / 2) * F.shots2;
+  p += (s.pensMissed ?? 0) * F.penaltyMissed + (s.ownGoals ?? 0) * F.ownGoal;
+  // Two yellows: −1 and −2 (the red that follows isn't counted again).
+  if (s.yellow >= 2) p += F.yellow + F.secondYellow;
+  else p += s.yellow * F.yellow + (s.red > 0 ? F.red : 0);
+  return p;
 }
 
 export function round2(n: number) {

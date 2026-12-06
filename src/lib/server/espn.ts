@@ -127,9 +127,22 @@ export type BoxLine = {
   assists: number;
   yellow: number;
   red: number;
+  saves: number;
+  shots: number;
+  ownGoals: number;
+  pensMissed: number;
+  pensSaved: number;
+  /** Goals conceded while this player was on the pitch. */
+  conceded: number;
 };
 
 export type Summary = { homeId: string; awayId: string; homeScore: number | null; awayScore: number | null; status: FixtureStatus; lines: BoxLine[] };
+
+/** Minute of a key event, capped at 90 ("45'+2'" → 45, "90'+4'" → 90). */
+function minuteOf(display?: string) {
+  const n = parseInt(display ?? "", 10);
+  return Number.isFinite(n) ? Math.min(90, Math.max(0, n)) : 0;
+}
 
 export async function fetchSummary(eventId: string): Promise<Summary> {
   type Entry = {
@@ -138,32 +151,77 @@ export async function fetchSummary(eventId: string): Promise<Summary> {
     athlete: { id: string; displayName: string; shortName?: string };
     stats?: { abbreviation: string; value?: number }[];
   };
+  type KeyEvent = {
+    type: { text: string };
+    clock?: { displayValue?: string };
+    scoringPlay?: boolean;
+    team?: { id: string };
+    participants?: { athlete: { id: string } }[];
+  };
   type R = {
     header: { competitions: { status: { type: { name: string; state: string; completed: boolean } }; competitors: { homeAway: string; team: { id: string }; score?: string }[] }[] };
     rosters?: { homeAway: string; team: { id: string }; roster?: Entry[] }[];
+    keyEvents?: KeyEvent[];
   };
   const d = await get<R>(`/summary?event=${eventId}`);
   const comp = d.header.competitions[0];
   const home = comp.competitors.find((c) => c.homeAway === "home")!;
   const away = comp.competitors.find((c) => c.homeAway === "away")!;
+  const events = d.keyEvents ?? [];
+  const pid = (k: KeyEvent, i = 0) => k.participants?.[i]?.athlete.id;
+
+  // Time on the pitch from substitutions and red cards (ESPN gives no minutes).
+  const on = new Map<string, number>();
+  const off = new Map<string, number>();
+  for (const k of events) {
+    const t = k.type.text;
+    if (t === "Substitution") {
+      const [i, o] = [pid(k, 0), pid(k, 1)];
+      if (i) on.set(i, minuteOf(k.clock?.displayValue));
+      if (o) off.set(o, minuteOf(k.clock?.displayValue));
+    } else if (t === "Red Card" && pid(k)) off.set(pid(k)!, minuteOf(k.clock?.displayValue));
+  }
+  // Goals by minute and the team they count for (own goals carry the beneficiary).
+  const goals = events.filter((k) => k.scoringPlay && k.team).map((k) => ({ team: k.team!.id, at: minuteOf(k.clock?.displayValue) }));
+  const pensMissed = new Map<string, number>();
+  const savedAgainst: { team: string; at: number }[] = [];
+  for (const k of events) {
+    if (!/^Penalty - (Missed|Saved)/.test(k.type.text) || !pid(k)) continue;
+    pensMissed.set(pid(k)!, (pensMissed.get(pid(k)!) ?? 0) + 1);
+    if (k.type.text.startsWith("Penalty - Saved") && k.team) savedAgainst.push({ team: k.team.id, at: minuteOf(k.clock?.displayValue) });
+  }
+
   const lines: BoxLine[] = [];
   for (const block of d.rosters ?? []) {
+    const opp = block.team.id === home.team.id ? away.team.id : home.team.id;
     for (const e of block.roster ?? []) {
-      // ESPN has no exact minutes; infer from flags like the original script.
-      const minutes = e.starter ? (e.subbedOut ? 60 : 90) : e.subbedIn ? 30 : 0;
+      const id = e.athlete.id;
       const st = Object.fromEntries((e.stats ?? []).map((s) => [s.abbreviation, Math.round(Number(s.value ?? 0))]));
+      const played = e.starter || e.subbedIn;
+      const from = e.starter ? 0 : (on.get(id) ?? 90);
+      const to = off.get(id) ?? 90;
+      const minutes = played ? Math.max(1, to - from) : 0;
+      const onPitch = (at: number) => played && at >= from && at <= to;
+      const position = mapPosition(e.position);
       lines.push({
-        playerId: e.athlete.id,
+        playerId: id,
         teamId: block.team.id,
         name: e.athlete.displayName,
         shortName: e.athlete.shortName ?? e.athlete.displayName,
-        position: mapPosition(e.position),
+        position,
         jersey: e.jersey ?? null,
         minutes,
         goals: st.G ?? 0,
         assists: st.A ?? 0,
         yellow: st.YC ?? 0,
         red: st.RC ?? 0,
+        saves: st.SV ?? 0,
+        shots: st.SHOT ?? 0,
+        ownGoals: st.OG ?? 0,
+        pensMissed: pensMissed.get(id) ?? 0,
+        // A saved penalty goes to whichever keeper was in goal at the time.
+        pensSaved: position === "GK" ? savedAgainst.filter((p) => p.team === opp && onPitch(p.at)).length : 0,
+        conceded: goals.filter((g) => g.team === opp && onPitch(g.at)).length,
       });
     }
   }

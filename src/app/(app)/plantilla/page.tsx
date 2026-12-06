@@ -9,7 +9,7 @@ import type { Player } from "@/lib/client/types";
 import { FORMATIONS, POSITIONS, POSITION_LABEL, SQUAD_SHAPE, parseFormation, ownershipPct, CAPTAIN_MULT, type Position } from "@/lib/game/rules";
 import { Button, Empty, Glass, Page, Pill, SectionTitle, Sheet, Skeleton, spring } from "@/components/ui";
 import { Pitch, type Slot } from "@/components/pitch";
-import { PlayerRow, SearchBar, avgRating, usePlayerSearch } from "@/components/player-list";
+import { PlayerRow, SearchBar, avgPoints, usePlayerSearch } from "@/components/player-list";
 import { Crest, PlayerAvatar } from "@/components/player";
 import { IconLock, IconStar, IconSwap } from "@/components/icons";
 
@@ -150,7 +150,7 @@ function Draft() {
 
 function previewRows(list: Player[], formation: string): Slot[][] {
   const shape = parseFormation(formation);
-  return POSITIONS.map((p) => list.filter((x) => x.position === p).sort((a, b) => avgRating(b) - avgRating(a)).slice(0, shape[p]).map((player) => ({ player })));
+  return POSITIONS.map((p) => list.filter((x) => x.position === p).sort((a, b) => avgPoints(b) - avgPoints(a)).slice(0, shape[p]).map((player) => ({ player })));
 }
 
 function FormationPicker({ value, onChange, disabled }: { value: string; onChange: (f: string) => void; disabled?: boolean }) {
@@ -182,22 +182,22 @@ function Team() {
   const bench = st.squad.filter((s) => !s.starter).map((s) => players.get(s.playerId)!).filter(Boolean);
   const formation = st.me?.formation ?? "4-3-3";
 
-  // Live view: the frozen lineup + this matchday's ratings.
-  const liveRatings = new Map(st.liveStats.map((r) => [r.playerId, r.ratingOverride ?? r.rating]));
+  // Live view: the frozen lineup + this matchday's fantasy points.
+  const livePoints = new Map(st.liveStats.map((r) => [r.playerId, r.pointsOverride ?? r.points]));
   const liveRows = useMemo(() => {
     if (!st.liveLineup) return [];
     const ps = st.liveLineup.starters.map((id) => players.get(id)).filter(Boolean) as Player[];
     return POSITIONS.map((p) =>
       ps.filter((x) => x.position === p).map((player) => {
-        const r = liveRatings.get(player.id);
+        const r = livePoints.get(player.id);
         return {
           player,
           captain: player.id === st.liveLineup!.captain,
-          badge: r != null ? <span className="rounded-md bg-accent text-accent-ink text-[11px] font-bold px-1.5 py-0.5 tabular">{r.toFixed(1)}</span> : undefined,
+          badge: r != null ? <span className="rounded-md bg-accent text-accent-ink text-[11px] font-bold px-1.5 py-0.5 tabular">{r > 0 ? `+${r}` : r}</span> : undefined,
         };
       }),
     );
-  }, [st.liveLineup, players, liveRatings]);
+  }, [st.liveLineup, players, livePoints]);
 
   const rows: Slot[][] = POSITIONS.map((p) => starters.filter((x) => x.position === p).map((player) => ({ player, captain: player.id === captain, locked: locked.has(player.id) })));
 
@@ -215,7 +215,7 @@ function Team() {
     const cur = new Set(starters.map((p) => p.id));
     const next: string[] = [];
     for (const p of POSITIONS) {
-      const list = all.filter((x) => x.position === p).sort((a, b) => Number(cur.has(b.id)) - Number(cur.has(a.id)) || Number(locked.has(b.id) && cur.has(b.id)) - Number(locked.has(a.id) && cur.has(a.id)) || avgRating(b) - avgRating(a));
+      const list = all.filter((x) => x.position === p).sort((a, b) => Number(cur.has(b.id)) - Number(cur.has(a.id)) || Number(locked.has(b.id) && cur.has(b.id)) - Number(locked.has(a.id) && cur.has(a.id)) || avgPoints(b) - avgPoints(a));
       next.push(...list.slice(0, shape[p]).map((x) => x.id));
     }
     saveLineup(f, next);
@@ -388,7 +388,7 @@ function PlayerSheet({ player, onClose, isStarter, isCaptain, canEdit, locked, o
           </div>
           <div className="grid grid-cols-4 gap-2 mt-4">
             {[
-              ["Nota", avgRating(p) ? avgRating(p).toFixed(1) : "–"],
+              ["Media", p.appearances ? avgPoints(p).toFixed(1) : "–"],
               ["Partidos", p.appearances],
               ["Goles", p.goals],
               ["Asist.", p.assists],

@@ -12,7 +12,8 @@ import { schema as S } from "@/lib/db";
 import { CARDS, drawPack } from "@/lib/game/cards";
 import { FORMATIONS, POSITIONS, SQUAD_SHAPE, parseFormation, type Position } from "@/lib/game/rules";
 import { lockMatchday, resolveMain } from "./tick";
-import { recomputeWindows } from "./sync";
+import { ingestStats, recomputeWindows } from "./sync";
+import { publishOfficialBets } from "./bets";
 
 const LEAGUE = "lg_dev";
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -42,6 +43,13 @@ export async function simulateSeason(db: DB) {
     await db.delete(t).where(inArray(t.userId, ids));
   }
   await db.delete(S.activity).where(eq(S.activity.leagueId, LEAGUE));
+  const oldQs = await db.select({ id: S.bets.id }).from(S.bets).where(eq(S.bets.leagueId, LEAGUE));
+  if (oldQs.length) {
+    await db.delete(S.betPicks).where(inArray(S.betPicks.betId, oldQs.map((b) => b.id)));
+    await db.delete(S.bets).where(inArray(S.bets.id, oldQs.map((b) => b.id)));
+  }
+  // Box scores with the fantasy-points fields (200 games a pass).
+  for (let i = 0; i < 8; i++) if (!(await ingestStats(db)).fixtures) break;
   await db.delete(S.leagueRetired).where(eq(S.leagueRetired.leagueId, LEAGUE));
   await db.update(S.users).set({ signingCards: 0 }).where(inArray(S.users.id, ids));
 
@@ -73,10 +81,28 @@ export async function simulateSeason(db: DB) {
     return m.lockAt && m.lockAt < now && fx.length > 0 && fx.every((f) => f.status === "finished" && f.statsIngestedAt);
   });
   const current = mds.find((m) => !finished.includes(m) && m.lockAt && m.lockAt <= now && !(m.closedAt));
-  const allBets = await db.select().from(S.bets);
+  const QUESTIONS = ["¿Habrá algún penalti?", "¿Habrá gol en los primeros 15 minutos?", "¿Habrá algún gol de cabeza?", "¿Acabará alguno con diez?", "¿Habrá remontada?", "¿Marcará un suplente?"];
+
+  /** Two or three community questions, asked well before the deadline; answered if the game is over. */
+  async function communityQuestions(m: (typeof mds)[number], fx: (typeof allFx)[number][]) {
+    const askers = shuffle(ids).slice(0, 2 + Math.floor(Math.random() * 2));
+    const at = new Date(Math.min(now.getTime() - 3_600_000, m.lockAt!.getTime() - 3 * 86_400_000));
+    for (const [i, u] of askers.entries()) {
+      const f = pick(fx);
+      const done = f.status === "finished";
+      const [b] = await db
+        .insert(S.bets)
+        .values({ fixtureId: f.id, kind: "custom", question: QUESTIONS[(m.number + i) % QUESTIONS.length], options: ["Sí", "No"], leagueId: LEAGUE, createdBy: u, createdAt: at, answer: done ? pick(["Sí", "No"]) : null })
+        .returning();
+      await db.insert(S.activity).values({ kind: "bet", leagueId: LEAGUE, userId: u, message: `${name.get(u)} pregunta en la J${m.number}: ${b.question}`, createdAt: at });
+    }
+  }
 
   async function prepare(m: (typeof mds)[number]) {
     const fx = await db.select().from(S.fixtures).where(eq(S.fixtures.matchday, m.number));
+    await publishOfficialBets(db, m.number, { includePlayed: true });
+    await communityQuestions(m, fx);
+    const allBets = await db.select().from(S.bets).where(and(inArray(S.bets.fixtureId, fx.map((f) => f.id)), or(isNull(S.bets.leagueId), eq(S.bets.leagueId, LEAGUE))));
     const lineups = new Map<string, string[]>();
     for (const u of members) {
       const squad = squads.get(u.id)!;
@@ -136,6 +162,13 @@ export async function simulateSeason(db: DB) {
     await db.update(S.matchdays).set({ lockedAt: m.lockAt, resolvedAt: end, closedAt: end, packsDealtAt: m.cardsOpenAt ?? m.lockAt }).where(eq(S.matchdays.number, m.number));
     await datedActivity(before, end);
     console.log(`J${m.number} played`);
+  }
+
+  // The open matchday: its official questions and a couple from the peña.
+  const next = mds.find((m) => !m.lockedAt && m.lockAt && m.lockAt > now);
+  if (next) {
+    await publishOfficialBets(db, next.number);
+    await communityQuestions(next, allFx.filter((f) => f.matchday === next.number && f.status === "scheduled"));
   }
 
   if (current) {

@@ -45,7 +45,7 @@ describe("matchday lifecycle (lock → resolve → late fixture)", () => {
       { id: "f1", matchday: 20, homeId: "A", awayId: "B", kickoff: t0, status: "scheduled" },
       { id: "f2", matchday: 20, homeId: "C", awayId: "D", kickoff: new Date(t0.getTime() + 21 * 24 * H), status: "scheduled" },
     ]);
-    await db.insert(S.bets).values({ fixtureId: "f1", kind: "btts", question: "¿Marcan los dos?", options: ["Sí", "No"] });
+    await db.insert(S.bets).values({ fixtureId: "f1", kind: "btts", question: "¿Marcan los dos?", options: ["Sí", "No"], official: true });
     await recomputeWindows(db);
     await db.insert(S.captains).values([{ userId: "u1", matchday: 20, playerId: "A12" }, { userId: "u2", matchday: 20, playerId: "C12" }]);
     await db.insert(S.quinielaPicks).values([
@@ -81,8 +81,8 @@ describe("matchday lifecycle (lock → resolve → late fixture)", () => {
     const db = await getDb();
     await db.update(S.fixtures).set({ status: "finished", homeScore: 2, awayScore: 1, statsIngestedAt: new Date() }).where(eq(S.fixtures.id, "f1"));
     await db.insert(S.playerStats).values([
-      { fixtureId: "f1", playerId: "A12", matchday: 20, minutes: 90, goals: 2, rating: 8.5, conceded: 1 },
-      { fixtureId: "f1", playerId: "A0", matchday: 20, minutes: 90, rating: 6.0, conceded: 1 },
+      { fixtureId: "f1", playerId: "A12", matchday: 20, minutes: 90, goals: 2, points: 10, conceded: 1 },
+      { fixtureId: "f1", playerId: "A0", matchday: 20, minutes: 90, points: 2, conceded: 1 },
     ]);
     await tick(db, { now: new Date(t0.getTime() + 3 * H), skipSync: true });
     const [m] = await db.select().from(S.matchdays).where(eq(S.matchdays.number, 20));
@@ -90,12 +90,12 @@ describe("matchday lifecycle (lock → resolve → late fixture)", () => {
     expect(m.closedAt).toBeNull();
     const scores = await db.select().from(S.matchdayScores);
     const ana = scores.find((s) => s.userId === "u1")!;
-    // A12: 8.5 × 18 × 1.0 × 3 (captain) = 459; A0: 6 × 18 = 108; quiniela f1 right = 100 (no pleno yet)
-    expect(ana.squad).toBeCloseTo(567, 1);
-    expect(ana.quiniela).toBe(100);
+    // A12: 10 × 1.0 × 3 (captain) = 30; A0: 2; quiniela f1 right = 5 (no pleno yet)
+    expect(ana.squad).toBeCloseTo(32, 1);
+    expect(ana.quiniela).toBe(5);
     // Cris (other league) owns the very same players: neither dilutes the other.
     const cris = scores.find((s) => s.userId === "u3")!;
-    expect(cris.squad).toBeCloseTo(8.5 * 18 + 6 * 18, 1); // no captain, but still 100% ownership
+    expect(cris.squad).toBeCloseTo(12, 1); // no captain, but still 100% ownership
     // BTTS: 2-1 → "Sí"; nobody picked → 0 but the bet is resolved
     const [bet] = await db.select().from(S.bets);
     expect(bet.answer).toBe("Sí");
@@ -106,13 +106,13 @@ describe("matchday lifecycle (lock → resolve → late fixture)", () => {
     // Ana changes her squad after the lock — must not affect matchday 20.
     await db.delete(S.squadPlayers).where(eq(S.squadPlayers.userId, "u2"));
     await db.update(S.fixtures).set({ status: "finished", homeScore: 0, awayScore: 0, statsIngestedAt: new Date() }).where(eq(S.fixtures.id, "f2"));
-    await db.insert(S.playerStats).values({ fixtureId: "f2", playerId: "C12", matchday: 20, minutes: 90, rating: 7.0, conceded: 0 });
+    await db.insert(S.playerStats).values({ fixtureId: "f2", playerId: "C12", matchday: 20, minutes: 90, points: 6, conceded: 0 });
     await tick(db, { now: new Date(t0.getTime() + 22 * 24 * H), skipSync: true });
     const scores = await db.select().from(S.matchdayScores);
     const ben = scores.find((s) => s.userId === "u2")!;
-    expect(ben.squad).toBeCloseTo(7 * 18 * 3, 1);
+    expect(ben.squad).toBeCloseTo(18, 1);
     const ana = scores.find((s) => s.userId === "u1")!;
-    expect(ana.quiniela).toBe(100 + 100 + 500); // both right → pleno
+    expect(ana.quiniela).toBe(5 + 5 + 25); // both right → pleno
     const [m] = await db.select().from(S.matchdays).where(eq(S.matchdays.number, 20));
     expect(m.closedAt).not.toBeNull();
   });

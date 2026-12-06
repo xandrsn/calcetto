@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { DB } from "@/lib/db";
 import { schema as S } from "@/lib/db";
 import { CARDS } from "@/lib/game/cards";
@@ -6,6 +6,7 @@ import { FORMATIONS, POSITIONS, SQUAD_SHAPE, SQUAD_SIZE, parseFormation, ownersh
 import { canEditTeam, canPick, canPlayCards, editableMatchday, liveMatchday, phaseOf } from "@/lib/game/schedule";
 import { leagueMembers, retiredIn } from "./league";
 import { dealPacks, standings } from "./tick";
+import { publishOfficialBets } from "./bets";
 
 export class GameError extends Error {
   constructor(public code: string, public status = 400) {
@@ -94,7 +95,7 @@ export async function draftSquad(db: DB, userId: string, ids: string[], formatio
   if (ids.some((id) => locked.has(id) && !current.has(id)) || [...current].some((id) => locked.has(id) && !ids.includes(id))) {
     throw new GameError("player_locked", 423);
   }
-  const form = new Map(ps.map((p) => [p.id, p.appearances ? p.ratingSum / p.appearances : 0]));
+  const form = new Map(ps.map((p) => [p.id, p.appearances ? p.pointsSum / p.appearances : 0]));
   const starters = new Set(autoStarters(ids, formation, pos, new Set(), form));
   await db.delete(S.squadPlayers).where(eq(S.squadPlayers.userId, userId));
   await db.insert(S.squadPlayers).values(ids.map((id) => ({ userId, playerId: id, starter: starters.has(id) })));
@@ -184,16 +185,6 @@ export async function pickQuiniela(db: DB, userId: string, fixtureId: string, si
   await db.insert(S.quinielaPicks).values({ userId, fixtureId, sign, updatedAt: now }).onConflictDoUpdate({ target: [S.quinielaPicks.userId, S.quinielaPicks.fixtureId], set: { sign, updatedAt: now } });
 }
 
-export async function pickBet(db: DB, userId: string, betId: number, option: string, now = new Date()) {
-  const [b] = await db.select().from(S.bets).where(eq(S.bets.id, betId));
-  if (!b || b.void) throw new GameError("no_bet", 404);
-  if (!b.options.includes(option)) throw new GameError("bad_option");
-  const [f] = await db.select().from(S.fixtures).where(eq(S.fixtures.id, b.fixtureId));
-  const { editable } = await matchdayContext(db, now);
-  if (!editable || f.matchday !== editable.number || !canPick(editable, f.kickoff, now) || f.status !== "scheduled") throw new GameError("pick_locked", 423);
-  await db.insert(S.betPicks).values({ userId, betId, option }).onConflictDoUpdate({ target: [S.betPicks.userId, S.betPicks.betId], set: { option } });
-}
-
 export async function playCard(db: DB, userId: string, cardId: number, target: { userId?: string | null; playerId?: string | null }, now = new Date()) {
   const [c] = await db.select().from(S.cards).where(and(eq(S.cards.id, cardId), eq(S.cards.userId, userId)));
   if (!c || c.status !== "hand") throw new GameError("no_card", 404);
@@ -279,7 +270,10 @@ export async function appState(db: DB, userId: string, now = new Date()) {
   const members = lg ? await leagueMembers(db, lg) : [];
   const memberIds = members.map((m) => m.id);
   const fx = mdNums.length ? await db.select().from(S.fixtures).where(inArray(S.fixtures.matchday, mdNums)) : [];
-  const betRows = fx.length ? await db.select().from(S.bets).where(inArray(S.bets.fixtureId, fx.map((f) => f.id))) : [];
+  if (ctx.editable) await publishOfficialBets(db, ctx.editable.number);
+  const betRows = fx.length
+    ? await db.select().from(S.bets).where(and(inArray(S.bets.fixtureId, fx.map((f) => f.id)), eq(S.bets.void, false), or(isNull(S.bets.leagueId), eq(S.bets.leagueId, lg ?? "-"))))
+    : [];
   const myBets = betRows.length ? await db.select().from(S.betPicks).where(and(eq(S.betPicks.userId, userId), inArray(S.betPicks.betId, betRows.map((b) => b.id)))) : [];
   const betCounts = betRows.length
     ? await db.select({ betId: S.betPicks.betId, option: S.betPicks.option, n: sql<number>`count(*)::int` }).from(S.betPicks).where(and(inArray(S.betPicks.betId, betRows.map((b) => b.id)), inArray(S.betPicks.userId, memberIds.length ? memberIds : ["-"]))).groupBy(S.betPicks.betId, S.betPicks.option)

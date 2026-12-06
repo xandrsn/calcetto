@@ -5,10 +5,9 @@ import { fetchCalendar, fetchEventsOn, fetchRoster, fetchSummary, fetchTeams, ty
 import { findPhotosBatch } from "./photos";
 import { clubKey, fetchOfficialRounds } from "./rounds";
 import { assignMatchdays, computeWindow, DAY } from "@/lib/game/schedule";
-import { deriveRating } from "@/lib/game/rules";
-import { pickBetTemplate } from "@/lib/game/bets";
+import { fantasyPoints } from "@/lib/game/rules";
 
-const { teams, players, fixtures, matchdays, playerStats, bets, kv } = schema;
+const { teams, players, fixtures, matchdays, playerStats, kv } = schema;
 
 async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
@@ -202,8 +201,6 @@ export async function syncSchedule(db: DB, opts: { full?: boolean; now?: Date; l
       id: e.id, matchday: md, homeId: e.homeId, awayId: e.awayId, kickoff: e.kickoff, originalKickoff: e.kickoff,
       status: e.status, homeScore: e.homeScore, awayScore: e.awayScore,
     }).onConflictDoNothing();
-    const tpl = pickBetTemplate(e.id);
-    await db.insert(bets).values({ fixtureId: e.id, kind: tpl.kind, question: tpl.question, options: tpl.options });
     if (existing.length) changes.push({ fixtureId: e.id, matchday: md, kind: "new", to: e.kickoff });
   }
 
@@ -302,7 +299,7 @@ export async function ingestStats(db: DB, opts: { log?: (s: string) => void; fix
   const log = opts.log ?? (() => {});
   const todo = opts.fixtureIds
     ? await db.select().from(fixtures).where(inArray(fixtures.id, opts.fixtureIds))
-    : await db.select().from(fixtures).where(and(eq(fixtures.status, "finished"), isNull(fixtures.statsIngestedAt)));
+    : await db.select().from(fixtures).where(and(eq(fixtures.status, "finished"), isNull(fixtures.statsIngestedAt))).orderBy(fixtures.kickoff).limit(200);
   const known = new Set((await db.select({ id: players.id }).from(players)).map((p) => p.id));
   const touched = new Set<string>();
   for (const f of todo) {
@@ -325,15 +322,13 @@ export async function ingestStats(db: DB, opts: { log?: (s: string) => void; fix
         pos.set(l.playerId, l.position);
       }
       if (l.minutes <= 0) continue;
-      const isHome = l.teamId === s.homeId;
-      const conceded = isHome ? as : hs;
-      const teamGoals = isHome ? hs : as;
       const position = pos.get(l.playerId) ?? l.position;
-      const rating = deriveRating({ position, minutes: l.minutes, goals: l.goals, assists: l.assists, yellow: l.yellow, red: l.red, conceded, teamGoals });
-      const row = { fixtureId: f.id, playerId: l.playerId, matchday: f.matchday, minutes: l.minutes, goals: l.goals, assists: l.assists, yellow: l.yellow, red: l.red, conceded, rating };
+      const line = { minutes: l.minutes, goals: l.goals, assists: l.assists, yellow: l.yellow, red: l.red, conceded: l.conceded, saves: l.saves, shots: l.shots, ownGoals: l.ownGoals, pensSaved: l.pensSaved, pensMissed: l.pensMissed };
+      const points = fantasyPoints({ position, ...line });
+      const row = { fixtureId: f.id, playerId: l.playerId, matchday: f.matchday, ...line, points };
       await db.insert(playerStats).values(row).onConflictDoUpdate({
         target: [playerStats.fixtureId, playerStats.playerId],
-        set: { minutes: row.minutes, goals: row.goals, assists: row.assists, yellow: row.yellow, red: row.red, conceded, rating },
+        set: { ...line, points },
       });
       touched.add(l.playerId);
     }
@@ -353,13 +348,13 @@ export async function refreshPlayerTotals(db: DB, ids: string[]) {
         goals: sql<number>`coalesce(sum(${playerStats.goals}),0)::int`,
         assists: sql<number>`coalesce(sum(${playerStats.assists}),0)::int`,
         apps: sql<number>`count(*)::int`,
-        rsum: sql<number>`coalesce(sum(coalesce(${playerStats.ratingOverride}, ${playerStats.rating})),0)::float`,
+        psum: sql<number>`coalesce(sum(coalesce(${playerStats.pointsOverride}, ${playerStats.points})),0)::float`,
       })
       .from(playerStats)
       .where(inArray(playerStats.playerId, chunk))
       .groupBy(playerStats.playerId);
     for (const r of rows) {
-      await db.update(players).set({ goals: r.goals, assists: r.assists, appearances: r.apps, ratingSum: r.rsum }).where(eq(players.id, r.id));
+      await db.update(players).set({ goals: r.goals, assists: r.assists, appearances: r.apps, pointsSum: r.psum }).where(eq(players.id, r.id));
     }
   }
 }

@@ -93,7 +93,7 @@ export default function Admin() {
               <Button size="sm" variant="quiet" onClick={() => act({ action: "betAnswer", betId: b.id, answer: null, void: true })}>Anular</Button>
             </div>
           ))}
-          {!state.bets.some((b) => !b.resolvedAt && b.kind === "custom") && <p className="p-2.5 text-sm text-muted">Nada que contestar. Las apuestas de cada partido se resuelven solas con el resultado.</p>}
+          {!state.bets.some((b) => !b.resolvedAt && b.kind === "custom") && <p className="p-2.5 text-sm text-muted">Nada que contestar. Las oficiales se resuelven solas; las de la peña, desde Jornada.</p>}
         </Glass>
       </section>
 

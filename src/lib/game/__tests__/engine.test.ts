@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { scorePlayers, validateCards, resolveDay, quinielaPoints, betPayouts, type PlayedCard } from "../engine";
-import { ownershipPct, deriveRating, leagueTable } from "../rules";
+import { ownershipPct, fantasyPoints, leagueTable } from "../rules";
 import { computeWindow, assignMatchdays, phaseOf, canPick, HOUR, DAY } from "../schedule";
 import { drawPack, CARDS } from "../cards";
 
@@ -14,9 +14,9 @@ const lineups = {
 };
 const positions = { g1: "GK", g2: "GK", d1: "DEF", m1: "MID", m2: "MID", f1: "FWD", f2: "FWD", x9: "MID" };
 const stats = {
-  g1: { rating: 7, goals: 0 }, g2: { rating: 6, goals: 0 }, d1: { rating: 6.5, goals: 0 },
-  m1: { rating: 8, goals: 1 }, m2: { rating: 6, goals: 0 }, f1: { rating: 9, goals: 2 }, f2: { rating: 5, goals: 0 },
-  x9: { rating: 7, goals: 0 },
+  g1: { points: 7, goals: 0 }, g2: { points: 6, goals: 0 }, d1: { points: 6, goals: 0 },
+  m1: { points: 8, goals: 1 }, m2: { points: 6, goals: 0 }, f1: { points: 9, goals: 2 }, f2: { points: -2, goals: 0 },
+  x9: { points: 7, goals: 0 },
 };
 const ctx = (cards: PlayedCard[] = []) => ({ users: ["ana", "ben"], lineups, positions, priorGoals: {}, retired: new Set<string>(), cards });
 
@@ -28,12 +28,16 @@ describe("ownership curve", () => {
 });
 
 describe("scorePlayers", () => {
-  it("rating × 18 × ownership × captain", () => {
+  it("points × ownership × captain", () => {
     const r = scorePlayers(ctx(), stats);
     const shared = ownershipPct(2, 2);
-    // ana: g1 126 + d1 117*shared + m1 144 + f1 162*3
-    expect(r.squad.ana).toBeCloseTo(126 + 117 * shared + 144 + 486, 1);
-    expect(r.contributions.ben.m2).toBeCloseTo(108 * 3, 1);
+    expect(r.squad.ana).toBeCloseTo(7 + 6 * shared + 8 + 9 * 3, 1);
+    expect(r.contributions.ben.m2).toBe(18);
+  });
+
+  it("attacks never cancel a minus", () => {
+    const v = validateCards([card(1, "ana", "red_card", "ben", "f2")], lineups);
+    expect(scorePlayers(ctx(v.valid), stats).contributions.ben.f2).toBe(-2);
   });
 
   it("red card zeroes a rival player, unless shielded", () => {
@@ -41,7 +45,7 @@ describe("scorePlayers", () => {
     expect(scorePlayers(ctx(v.valid), stats).contributions.ana.m1).toBe(0);
     const v2 = validateCards([card(1, "ana", "escudo", null, "m1"), card(2, "ben", "red_card", "ana", "m1", 1)], lineups);
     expect(v2.outcomes.get(2)).toBe("blocked:shield");
-    expect(scorePlayers(ctx(v2.valid), stats).contributions.ana.m1).toBe(144);
+    expect(scorePlayers(ctx(v2.valid), stats).contributions.ana.m1).toBe(8);
   });
 
   it("captain is immune and attacks cap at 3 per victim", () => {
@@ -56,14 +60,14 @@ describe("scorePlayers", () => {
   it("hat-trick hero only pays if he scores; robo moves real points", () => {
     const v = validateCards([card(1, "ana", "hat_trick_hero", null, "m1"), card(2, "ben", "robo", "ana", "g1")], lineups);
     const r = scorePlayers(ctx(v.valid), stats);
-    expect(r.contributions.ana.m1).toBe(144 * 3);
+    expect(r.contributions.ana.m1).toBe(24);
     expect(r.contributions.ana.g1).toBe(0);
-    expect(r.cards.ben).toBe(126);
+    expect(r.cards.ben).toBe(7);
   });
 
   it("only scores players present in the given stats (late fixtures)", () => {
     const r = scorePlayers(ctx(), { f1: stats.f1 });
-    expect(r.squad.ana).toBe(486);
+    expect(r.squad.ana).toBe(27);
     expect(r.squad.ben).toBe(0);
   });
 });
@@ -71,25 +75,29 @@ describe("scorePlayers", () => {
 describe("resolveDay", () => {
   it("applies hacienda on squad+cards, flat fines, chiringuito before quiniela", () => {
     const cards = [card(1, "ben", "hacienda", "ana"), card(2, "ben", "multa", "ana"), card(3, "ana", "el_chiringuito")];
-    const r = resolveDay({ users: ["ana", "ben"], squad: { ana: 1000, ben: 200 }, cardPts: {}, bets: { ben: 100 }, quiniela: { ana: 300 }, cards });
-    // ana cards: -200 (20%) -10 = -210 → pre = 790; ben pre = 300 → transfer 197.5
-    expect(r.totals.ana.cards).toBe(-210);
-    expect(r.totals.ana.ffp).toBe(-197.5);
-    expect(r.totals.ben.ffp).toBe(197.5);
-    expect(r.totals.ana.total).toBe(1000 - 210 - 197.5 + 300);
+    const r = resolveDay({ users: ["ana", "ben"], squad: { ana: 100, ben: 20 }, cardPts: {}, bets: { ben: 10 }, quiniela: { ana: 30 }, cards });
+    // ana cards: -20 (20%) -2 = -22 → pre = 78; ben pre = 30 → transfer 19.5
+    expect(r.totals.ana.cards).toBe(-22);
+    expect(r.totals.ana.ffp).toBe(-19.5);
+    expect(r.totals.ben.ffp).toBe(19.5);
+    expect(r.totals.ana.total).toBe(100 - 22 - 19.5 + 30);
   });
 });
 
 describe("quiniela & bets", () => {
   it("pleno bonus only when every decided fixture is right", () => {
-    expect(quinielaPoints({ a: "1", b: "X" }, { a: "1", b: "X" }, { pleno: true }).pts).toBe(700);
-    expect(quinielaPoints({ a: "1", b: "2" }, { a: "1", b: "X" }, { pleno: true }).pts).toBe(100);
-    expect(quinielaPoints({ a: "1", b: "X" }, { a: "1", b: "X" }, { pleno: false }).pts).toBe(200);
+    expect(quinielaPoints({ a: "1", b: "X" }, { a: "1", b: "X" }, { pleno: true }).pts).toBe(35);
+    expect(quinielaPoints({ a: "1", b: "2" }, { a: "1", b: "X" }, { pleno: true }).pts).toBe(5);
+    expect(quinielaPoints({ a: "1", b: "X" }, { a: "1", b: "X" }, { pleno: false }).pts).toBe(10);
   });
-  it("pot split among winners", () => {
+  it("winners split the losers' stakes; unanimous or all-wrong pays nothing", () => {
     const picks = [...Array(10)].map((_, i) => ({ userId: `x${i}`, option: "X" })).concat([...Array(5)].map((_, i) => ({ userId: `y${i}`, option: "Y" })));
-    expect(betPayouts(picks, "Y").y0).toBe(150);
+    const out = betPayouts(picks, "Y");
+    expect(out.y0).toBe(6);
+    expect(out.x0).toBe(-3);
+    expect(Object.values(out).reduce((a, b) => a + b, 0)).toBe(0);
     expect(betPayouts(picks, "Z")).toEqual({});
+    expect(betPayouts([{ userId: "solo", option: "Sí" }], "Sí")).toEqual({});
   });
 });
 
@@ -136,10 +144,17 @@ describe("schedule", () => {
 });
 
 describe("misc", () => {
-  it("derived ratings are sane", () => {
-    expect(deriveRating({ position: "FWD", minutes: 0, goals: 0, assists: 0, yellow: 0, red: 0, conceded: 0, teamGoals: 0 })).toBeNull();
-    expect(deriveRating({ position: "FWD", minutes: 90, goals: 3, assists: 0, yellow: 0, red: 0, conceded: 0, teamGoals: 3 })).toBe(9.3);
-    expect(deriveRating({ position: "GK", minutes: 90, goals: 0, assists: 0, yellow: 0, red: 0, conceded: 0, teamGoals: 1 })).toBe(7.3);
+  it("fantasy points follow the LaLiga Fantasy table", () => {
+    const z = { goals: 0, assists: 0, yellow: 0, red: 0, conceded: 0 };
+    expect(fantasyPoints({ ...z, position: "FWD", minutes: 0 })).toBeNull();
+    // 60+ min 2, hat-trick 3×4, clean sheet (FWD) 1
+    expect(fantasyPoints({ ...z, position: "FWD", minutes: 90, goals: 3 })).toBe(15);
+    // keeper: 2 + clean sheet 4 + 5 saves → 2 + penalty saved 5
+    expect(fantasyPoints({ ...z, position: "GK", minutes: 90, saves: 5, pensSaved: 1 })).toBe(13);
+    // defender: 2, 3 conceded → −2, yellow −1
+    expect(fantasyPoints({ ...z, position: "DEF", minutes: 90, conceded: 3, yellow: 1 })).toBe(-1);
+    // sub: 1, assist 3, no clean sheet under 60', double yellow −3
+    expect(fantasyPoints({ ...z, position: "MID", minutes: 30, assists: 1, yellow: 2, red: 1 })).toBe(1);
   });
   it("packs respect limits", () => {
     for (let i = 0; i < 200; i++) {

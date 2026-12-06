@@ -8,8 +8,7 @@ import { recomputeWindows, refreshPlayerTotals } from "@/lib/server/sync";
 type Body =
   | { action: "tick"; full?: boolean }
   | { action: "fixture"; id: string; matchday?: number; kickoff?: string | null; status?: "scheduled" | "postponed" | "canceled"; pinned?: boolean }
-  | { action: "rating"; fixtureId: string; playerId: string; rating: number | null }
-  | { action: "bet"; fixtureId: string; question: string; options: string[] }
+  | { action: "points"; fixtureId: string; playerId: string; points: number | null }
   | { action: "betAnswer"; betId: number; answer: string | null; void?: boolean }
   | { action: "window"; matchday: number; cardsOpenAt: string | null; lockAt: string | null }
   | { action: "signingCards"; userId: string; delta: number };
@@ -35,13 +34,10 @@ export const POST = handler<Body>(async ({ db, body }) => {
       await recomputeWindows(db);
       return { ok: true };
     }
-    case "rating":
-      await db.update(S.playerStats).set({ ratingOverride: body.rating }).where(and(eq(S.playerStats.fixtureId, body.fixtureId), eq(S.playerStats.playerId, body.playerId)));
+    case "points":
+      await db.update(S.playerStats).set({ pointsOverride: body.points }).where(and(eq(S.playerStats.fixtureId, body.fixtureId), eq(S.playerStats.playerId, body.playerId)));
       await refreshPlayerTotals(db, [body.playerId]);
       return { ok: true };
-    case "bet":
-      if (body.options.length < 2) throw new GameError("need_two_options");
-      return (await db.insert(S.bets).values({ fixtureId: body.fixtureId, kind: "custom", question: body.question, options: body.options }).returning())[0];
     case "betAnswer":
       await db.update(S.bets).set({ answer: body.answer, void: body.void ?? false }).where(eq(S.bets.id, body.betId));
       return { ok: true };

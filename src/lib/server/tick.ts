@@ -4,8 +4,9 @@ import { schema } from "@/lib/db";
 import { CARDS, drawPack } from "@/lib/game/cards";
 import { betPayouts, freePlayers, quinielaPoints, resolveDay, scorePlayers, validateCards, type Lineup, type PlayedCard, type StatLine } from "@/lib/game/engine";
 import { round2, signOf, POSITIONS, SEASON_PICK_PTS, type Sign } from "@/lib/game/rules";
-import { autoAnswer } from "@/lib/game/bets";
-import { HOUR, RESOLVE_GRACE } from "@/lib/game/schedule";
+import { autoAnswer, CUSTOM_ANSWER_WINDOW_MS } from "@/lib/game/bets";
+import { HOUR, RESOLVE_GRACE, editableMatchday } from "@/lib/game/schedule";
+import { publishOfficialBets } from "./bets";
 import { retiredIn } from "./league";
 import { ingestStats, kvGet, kvSet, syncSchedule, syncRosters, syncPhotos, refreshOfficialRounds, type ScheduleChange } from "./sync";
 import { notifyUsers, fmtWhen, rows, appUrl, esc } from "./notify";
@@ -65,9 +66,9 @@ async function statsFor(db: DB, fixtureIds: string[]): Promise<Record<string, St
   const rs = await db.select().from(S.playerStats).where(inArray(S.playerStats.fixtureId, fixtureIds));
   const out: Record<string, StatLine> = {};
   for (const r of rs) {
-    const rating = r.ratingOverride ?? r.rating;
+    const pts = r.pointsOverride ?? r.points;
     const prev = out[r.playerId];
-    out[r.playerId] = { rating: prev?.rating != null && rating != null ? prev.rating + rating : (rating ?? prev?.rating ?? null), goals: (prev?.goals ?? 0) + r.goals };
+    out[r.playerId] = { points: prev?.points != null && pts != null ? prev.points + pts : (pts ?? prev?.points ?? null), goals: (prev?.goals ?? 0) + r.goals };
   }
   return out;
 }
@@ -240,9 +241,15 @@ async function settleBets(db: DB, appliedFx: Fx[]) {
   const out: Record<string, number> = {};
   for (const b of open) {
     const f = byId.get(b.fixtureId)!;
-    const answer = b.answer ?? (f.homeScore != null && f.awayScore != null ? autoAnswer(b.kind, { homeScore: f.homeScore, awayScore: f.awayScore, ...ct.get(f.id)! }) : null);
-    if (!answer) continue; // custom bet waiting for the admin
+    const answer = b.answer ?? (f.homeScore != null && f.awayScore != null ? autoAnswer(b.kind, { homeScore: f.homeScore, awayScore: f.awayScore, ...ct.get(f.id)! }, b.options) : null);
     const picks = await db.select().from(S.betPicks).where(eq(S.betPicks.betId, b.id));
+    if (!answer) {
+      // Community question waiting for an admin. Nobody answered it: nothing
+      // to settle. Still unanswered a week after the game: void it.
+      if (!picks.length) await db.update(S.bets).set({ resolvedAt: new Date() }).where(eq(S.bets.id, b.id));
+      else if (f.kickoff && Date.now() - f.kickoff.getTime() > CUSTOM_ANSWER_WINDOW_MS) await db.update(S.bets).set({ void: true }).where(eq(S.bets.id, b.id));
+      continue;
+    }
     // Each league has its own pot: only its members' picks go in it.
     const groups = new Map<string, typeof picks>();
     for (const p of picks) {
@@ -537,6 +544,8 @@ export async function tick(db: DB, opts: { full?: boolean; now?: Date; skipSync?
     }
 
     const mds = (await db.select().from(S.matchdays)).sort((a, b) => a.number - b.number);
+    const open = editableMatchday(mds, now);
+    if (open) await publishOfficialBets(db, open.number);
     for (const m of mds) {
       if (m.closedAt) continue;
       if (!m.lockedAt) {

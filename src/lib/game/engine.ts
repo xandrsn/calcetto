@@ -17,7 +17,6 @@ import {
   QUINIELA_CORRECT,
   QUINIELA_PLENO,
   BET_STAKE,
-  RATING_BASE,
   ownershipPct,
   round2,
   type Sign,
@@ -32,7 +31,7 @@ export type PlayedCard = {
   targetUserId: string | null;
   targetPlayerId: string | null;
 };
-export type StatLine = { rating: number | null; goals: number };
+export type StatLine = { points: number | null; goals: number };
 
 export type CardOutcome = "applied" | "blocked:captain" | "blocked:limit" | "blocked:shield" | "blocked:retired";
 
@@ -103,7 +102,7 @@ export function ownershipCounts(lineups: Record<string, Lineup>) {
 
 /**
  * Team points for the given stat lines (one fixture or many):
- *   rating × 18 × ownership% × cardMult (× 3 captain).
+ *   fantasy points × ownership% × cardMult (× 3 captain).
  * Plus the player-level card bonuses that depend on those players: ROBO,
  * FIESTERO, ESTRENO (and ESPONTÁNEO, only when `pitchInvaderPool` is given).
  */
@@ -117,8 +116,8 @@ export function scorePlayers(
   const total = users.length;
   const raw = (pid: string) => {
     if (ctx.retired.has(pid)) return 0;
-    const r = stats[pid]?.rating;
-    return r == null ? 0 : round2(r * RATING_BASE);
+    const r = stats[pid]?.points;
+    return r == null ? 0 : r;
   };
   const goals = (pid: string) => stats[pid]?.goals ?? 0;
 
@@ -188,7 +187,10 @@ export function scorePlayers(
         continue;
       }
       let real = raw(pid);
-      if (zero.get(u)?.has(pid)) real = 0;
+      // Attacks take points away; they never cancel a minus.
+      if (real <= 0) {
+        /* keep the negative as is */
+      } else if (zero.get(u)?.has(pid)) real = 0;
       else if (half.get(u)?.has(pid)) real = round2(real * 0.5);
       else if (var75.get(u)?.has(pid)) real = round2(real * 0.75);
 
@@ -257,7 +259,7 @@ export function scorePlayers(
 export function freePlayers(stats: Record<string, StatLine>, lineups: Record<string, Lineup>) {
   const owned = new Set(Object.values(lineups).flatMap((l) => l.players));
   return Object.keys(stats)
-    .filter((p) => stats[p].rating != null && !owned.has(p))
+    .filter((p) => stats[p].points != null && !owned.has(p))
     .sort();
 }
 
@@ -325,7 +327,7 @@ export function resolveDay(input: {
   return { totals, pctFactor: f.pct };
 }
 
-/** Quiniela: 100 per correct sign, +500 if every decided fixture is right (pleno). */
+/** Quiniela: QUINIELA_CORRECT per correct sign, +QUINIELA_PLENO if every decided fixture is right. */
 export function quinielaPoints(picks: Record<string, Sign | string>, actual: Record<string, Sign>, { pleno }: { pleno: boolean }) {
   let pts = 0, correct = 0;
   const ids = Object.keys(actual);
@@ -334,13 +336,19 @@ export function quinielaPoints(picks: Record<string, Sign | string>, actual: Rec
   return { pts, correct, of: ids.length };
 }
 
-/** Prop bet: pot = participants × 50, split among the correct pickers. */
+/**
+ * Prop bet, zero-sum within a league: everyone who picks stakes BET_STAKE and
+ * the winners split the losers' stakes. Nobody right, or everybody right:
+ * nothing changes hands. So an obvious question pays nothing, and a question
+ * only its author answers can't be farmed.
+ */
 export function betPayouts(picks: { userId: string; option: string }[], answer: string) {
   const winners = picks.filter((p) => p.option === answer);
+  const losers = picks.length - winners.length;
   const out: Record<string, number> = {};
-  if (!winners.length) return out;
-  const each = round2((picks.length * BET_STAKE) / winners.length);
-  for (const w of winners) out[w.userId] = each;
+  if (!winners.length || !losers) return out;
+  const each = round2((losers * BET_STAKE) / winners.length);
+  for (const p of picks) out[p.userId] = p.option === answer ? each : -BET_STAKE;
   return out;
 }
 

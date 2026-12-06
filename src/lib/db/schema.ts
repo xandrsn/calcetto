@@ -129,6 +129,7 @@ export const players = pgTable(
     assists: integer("assists").notNull().default(0),
     appearances: integer("appearances").notNull().default(0),
     ratingSum: real("rating_sum").notNull().default(0),
+    pointsSum: real("points_sum").notNull().default(0), // fantasy points, season
   },
   (t) => [index("players_team_idx").on(t.teamId)],
 );
@@ -189,6 +190,13 @@ export const playerStats = pgTable(
     conceded: integer("conceded").notNull().default(0),
     rating: real("rating"), // derived from the box score
     ratingOverride: real("rating_override"), // admin
+    saves: integer("saves").notNull().default(0),
+    shots: integer("shots").notNull().default(0),
+    ownGoals: integer("own_goals").notNull().default(0),
+    pensSaved: integer("pens_saved").notNull().default(0),
+    pensMissed: integer("pens_missed").notNull().default(0),
+    points: real("points"), // fantasy points from the box score (rules.fantasyPoints)
+    pointsOverride: real("points_override"), // admin
   },
   (t) => [
     primaryKey({ columns: [t.fixtureId, t.playerId] }),
@@ -262,6 +270,9 @@ export type BetKind =
   | "red_card"
   | "yellows"
   | "away_scores"
+  | "cards_total"
+  | "home_goals"
+  | "margin"
   | "custom";
 
 export const bets = pgTable("bets", {
@@ -273,6 +284,12 @@ export const bets = pgTable("bets", {
   answer: text("answer"),
   void: boolean("void").notNull().default(false),
   resolvedAt: ts("resolved_at"),
+  /** One of the matchday's five official questions. */
+  official: boolean("official").notNull().default(false),
+  /** Community question: the league it belongs to and who asked it. */
+  leagueId: text("league_id"),
+  createdBy: text("created_by"),
+  createdAt: ts("created_at").defaultNow(),
 });
 
 export const betPicks = pgTable(

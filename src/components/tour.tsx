@@ -52,8 +52,8 @@ const STEPS: Step[] = [
     title: "Ficha 16 jugadores y elige once.",
     body: (
       <p>
-        2 porteros, 5 defensas, 5 medios y 4 delanteros. Elige formación, titulares y un capitán, que puntúa ×{CAPTAIN_MULT}. Los puntos salen de la nota real de cada
-        jugador en su partido.
+        2 porteros, 5 defensas, 5 medios y 4 delanteros. Elige formación, titulares y un capitán, que puntúa ×{CAPTAIN_MULT}. Cada jugador puntúa como en LaLiga Fantasy:
+        goles, asistencias, portería a cero, paradas, tarjetas…
       </p>
     ),
   },
@@ -65,8 +65,8 @@ const STEPS: Step[] = [
     title: "Quiniela y apuestas.",
     body: (
       <p>
-        Antes de que cierren las alineaciones, pronostica los partidos: {QUINIELA_CORRECT} puntos por acierto y {QUINIELA_PLENO} extra si haces pleno. Las apuestas suman o
-        restan según aciertes.
+        Quiniela: {QUINIELA_CORRECT} puntos por acierto y {QUINIELA_PLENO} extra si haces pleno. Apuestas: preguntas sobre los cinco partidos gordos, y cada uno de la peña puede
+        añadir la suya. Quien acierta se lleva los puntos de quien falla.
       </p>
     ),
   },
