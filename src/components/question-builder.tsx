@@ -49,7 +49,7 @@ export function QuestionBuilder({ open, onClose, md, onDone }: { open: boolean; 
   const [busy, setBusy] = useState(false);
 
   const f = games.find((x) => x.id === fixtureId) ?? games[0];
-  const fold = (x: string) => x.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const fold = (x: string) => x.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
   const needle = fold(q.trim());
   const roster = !f
     ? []

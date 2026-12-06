@@ -1,5 +1,6 @@
 import type { matchdayFeed } from "@/lib/server/bets";
 import type { appState } from "@/lib/server/game";
+import type { historyView } from "@/lib/server/history";
 
 type Jsonify<T> = T extends Date ? string : T extends (infer U)[] ? Jsonify<U>[] : T extends object ? { [K in keyof T]: Jsonify<T[K]> } : T;
 
@@ -17,3 +18,5 @@ export type Team = { id: string; name: string; short: string; color: string; alt
 
 export type MatchdayFeed = Jsonify<Awaited<ReturnType<typeof matchdayFeed>>>;
 export type FeedBet = MatchdayFeed["bets"][number];
+
+export type History = Jsonify<Awaited<ReturnType<typeof historyView>>>;

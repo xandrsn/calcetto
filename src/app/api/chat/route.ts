@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 import { handler } from "@/lib/server/http";
 import { schema as S } from "@/lib/db";
 import { GameError } from "@/lib/server/game";
@@ -21,9 +21,11 @@ export const POST = handler<{ text: string }>(async ({ db, user, body }) => {
   if (!text) throw new GameError("empty");
   const [m] = await db.insert(S.chatMessages).values({ userId: user.id, leagueId: user.leagueId, text }).returning();
   // @mentions get an email (if the person has chat notifications on).
-  const names = [...text.matchAll(/@([\p{L}\p{N}_.-]{2,20})/gu)].map((x) => x[1].toLowerCase());
-  if (names.length) {
-    const us = await db.select().from(S.users).where(and(eq(S.users.leagueId, user.leagueId!), sql`lower(${S.users.username}) in ${names}`));
+  // Names can have spaces, so look for each member's "@name" in the text.
+  if (text.includes("@")) {
+    const lower = text.toLowerCase();
+    const members = await db.select().from(S.users).where(eq(S.users.leagueId, user.leagueId!));
+    const us = members.filter((u) => u.username && lower.includes(`@${u.username.toLowerCase()}`));
     await notifyUsers(db, {
       pref: "chat",
       // At most one mention email per person per hour, however chatty the chat gets.

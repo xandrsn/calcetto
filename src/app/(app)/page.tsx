@@ -99,7 +99,7 @@ export default function Home() {
         </Glass>
 
         <Glass className="p-5 flex flex-col">
-          <SectionTitle action={<Link href="/clasificacion" className="text-sm text-muted hover:text-fg transition-colors">Clasificación</Link>}>Tu temporada</SectionTitle>
+          <SectionTitle action={<Link href="/historial" className="text-sm text-muted hover:text-fg transition-colors">Historial</Link>}>Tu temporada</SectionTitle>
           <div className="flex items-baseline gap-2">
             <span className="font-display text-[56px] leading-none font-semibold tabular">{pos || "–"}</span>
             <span className="text-muted">{pos ? `de ${state.standings.length} en la peña` : allTied ? "todos empatados" : ""}</span>

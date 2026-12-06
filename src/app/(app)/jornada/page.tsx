@@ -10,6 +10,7 @@ import type { FeedBet, MatchdayFeed } from "@/lib/client/types";
 import { fmtDay, fmtTime } from "@/lib/client/format";
 import { BET_STAKE, QUINIELA_CORRECT, QUINIELA_PLENO } from "@/lib/game/rules";
 import { QuestionBuilder } from "@/components/question-builder";
+import { MatchdayStrip } from "@/components/matchday-strip";
 import { Button, Empty, Page, Pill, Segmented, Skeleton, spring } from "@/components/ui";
 import { Crest } from "@/components/player";
 import { IconLock } from "@/components/icons";
@@ -200,37 +201,6 @@ function JornadaInner() {
 }
 
 /** Every matchday of the season, scrolled to the one on screen. */
-function MatchdayStrip({ list, value, current, onChange }: { list: number[]; value: number; current: number | null; onChange: (n: number) => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>(`[data-md="${value}"]`)?.scrollIntoView({ inline: "center", block: "nearest" });
-  }, [value]);
-  return (
-    <div ref={ref} className="-mx-4 sm:mx-0 px-4 sm:px-0 flex gap-1.5 overflow-x-auto no-scrollbar" role="tablist" aria-label="Jornadas">
-      {list.map((m) => {
-        const on = m === value;
-        return (
-          <button
-            key={m}
-            data-md={m}
-            role="tab"
-            aria-selected={on}
-            onClick={() => onChange(m)}
-            className={clsx(
-              "relative shrink-0 h-10 min-w-11 px-3 rounded-[10px] text-sm font-semibold tabular transition-colors duration-200",
-              on ? "text-accent-ink" : "bg-black/15 ring-1 ring-inset ring-white/[0.07] text-muted hover:text-fg",
-            )}
-          >
-            {on && <motion.span layoutId="md-strip" transition={spring} className="absolute inset-0 rounded-[10px] bg-accent" />}
-            <span className="relative">J{m}</span>
-            {m === current && !on && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-gold" aria-label="Jornada actual" />}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 type TeamMap = ReturnType<typeof useStore>["teams"];
 
 function FixtureHead({ f, teams, compact }: { f?: Fx; teams: TeamMap; compact?: boolean }) {

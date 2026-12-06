@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { use, useEffect, useState } from "react";
 import { api } from "@/lib/client/api";
 import { useStore } from "@/lib/client/store";
@@ -48,15 +49,15 @@ export default function Rival({ params }: { params: Promise<{ id: string }> }) {
         </section>
       )}
       <section>
-        <SectionTitle>Jornadas</SectionTitle>
+        <SectionTitle action={<Link href={`/historial?u=${r.user.id}`} className="text-sm text-muted hover:text-fg transition-colors">Historial</Link>}>Jornadas</SectionTitle>
         <Glass className="p-2">
           {r.scores.length === 0 && <p className="p-3 text-sm text-muted">Sin jornadas puntuadas todavía.</p>}
           {r.scores.map((s) => (
-            <div key={s.matchday} className="flex items-center gap-3 p-2.5 border-b border-line last:border-0 text-sm">
+            <Link key={s.matchday} href={`/historial?u=${r.user.id}&j=${s.matchday}`} className="flex items-center gap-3 p-2.5 border-b border-line last:border-0 text-sm hover:bg-white/[0.03] rounded-lg transition-colors">
               <span className="w-10 font-display text-lg font-semibold text-muted">J{s.matchday}</span>
               <span className="flex-1 text-muted tabular truncate">Equipo {fmtPts(s.squad)} · Quiniela {fmtPts(s.quiniela)} · Apuestas {fmtPts(s.bets)} · Cartas {fmtPts(s.cards + s.ffp)}</span>
               <span className="font-display text-xl font-semibold tabular">{fmtPts(s.total)}</span>
-            </div>
+            </Link>
           ))}
         </Glass>
       </section>
