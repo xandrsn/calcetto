@@ -4,7 +4,7 @@ import { schema } from "@/lib/db";
 import { CARDS, drawPack } from "@/lib/game/cards";
 import { betPayouts, freePlayers, quinielaPoints, resolveDay, scorePlayers, validateCards, type Lineup, type PlayedCard, type StatLine } from "@/lib/game/engine";
 import { round2, signOf, POSITIONS, SEASON_PICK_PTS, type Sign } from "@/lib/game/rules";
-import { autoAnswer, CUSTOM_ANSWER_WINDOW_MS } from "@/lib/game/bets";
+import { answerSpec, autoAnswer, type BoxRow } from "@/lib/game/bets";
 import { HOUR, RESOLVE_GRACE, editableMatchday } from "@/lib/game/schedule";
 import { publishOfficialBets } from "./bets";
 import { retiredIn } from "./league";
@@ -234,20 +234,22 @@ async function settleBets(db: DB, appliedFx: Fx[]) {
   if (!ids.length) return {} as Record<string, number>;
   const open = await db.select().from(S.bets).where(and(inArray(S.bets.fixtureId, ids), isNull(S.bets.resolvedAt), eq(S.bets.void, false)));
   if (!open.length) return {};
-  const sr = await db.select({ fixtureId: S.playerStats.fixtureId, yellow: S.playerStats.yellow, red: S.playerStats.red }).from(S.playerStats).where(inArray(S.playerStats.fixtureId, ids));
+  const sr = await db.select().from(S.playerStats).where(inArray(S.playerStats.fixtureId, ids));
+  const box = (fid: string): BoxRow[] => sr.filter((r) => r.fixtureId === fid);
   const ct = cardTotals(appliedFx, sr);
   const lg = await leagueMap(db);
   const byId = new Map(appliedFx.map((f) => [f.id, f]));
   const out: Record<string, number> = {};
   for (const b of open) {
     const f = byId.get(b.fixtureId)!;
-    const answer = b.answer ?? (f.homeScore != null && f.awayScore != null ? autoAnswer(b.kind, { homeScore: f.homeScore, awayScore: f.awayScore, ...ct.get(f.id)! }, b.options) : null);
+    const score = f.homeScore != null && f.awayScore != null ? { homeId: f.homeId, awayId: f.awayId, homeScore: f.homeScore, awayScore: f.awayScore } : null;
+    const answer =
+      b.answer ??
+      (!score ? null : b.spec ? answerSpec(b.spec, score, box(f.id)) : autoAnswer(b.kind, { ...score, ...ct.get(f.id)! }, b.options));
     const picks = await db.select().from(S.betPicks).where(eq(S.betPicks.betId, b.id));
     if (!answer) {
-      // Community question waiting for an admin. Nobody answered it: nothing
-      // to settle. Still unanswered a week after the game: void it.
-      if (!picks.length) await db.update(S.bets).set({ resolvedAt: new Date() }).where(eq(S.bets.id, b.id));
-      else if (f.kickoff && Date.now() - f.kickoff.getTime() > CUSTOM_ANSWER_WINDOW_MS) await db.update(S.bets).set({ void: true }).where(eq(S.bets.id, b.id));
+      // Nothing can answer it (an old free-text question): void it.
+      await db.update(S.bets).set({ void: true }).where(eq(S.bets.id, b.id));
       continue;
     }
     // Each league has its own pot: only its members' picks go in it.

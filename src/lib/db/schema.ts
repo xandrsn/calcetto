@@ -289,6 +289,8 @@ export const bets = pgTable("bets", {
   /** Community question: the league it belongs to and who asked it. */
   leagueId: text("league_id"),
   createdBy: text("created_by"),
+  /** Community question, machine-readable (lib/game/bets QSpec): answered from the box score. */
+  spec: jsonb("spec").$type<import("@/lib/game/bets").QSpec>(),
   createdAt: ts("created_at").defaultNow(),
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoAnswer, isDuplicate, templatesFor, tidyQuestion, topFixtures, OFFICIAL_PER_MATCHDAY } from "../bets";
+import { answerSpec, autoAnswer, questionText, specKey, templatesFor, topFixtures, validateSpec, OFFICIAL_PER_MATCHDAY, type BoxRow } from "../bets";
 import { createBlock } from "@/lib/server/bets";
 
 describe("official questions", () => {
@@ -53,15 +53,35 @@ describe("official questions", () => {
 });
 
 describe("community questions", () => {
-  it("tidies punctuation", () => {
-    expect(tidyQuestion("  marcará mbappé dos goles ")).toBe("¿Marcará mbappé dos goles?");
-    expect(tidyQuestion("¿Habrá penalti??")).toBe("¿Habrá penalti?");
+  const f = { homeId: "RMA", awayId: "BAR", homeScore: 2, awayScore: 2 };
+  const row = (playerId: string, o: Partial<BoxRow> = {}): BoxRow => ({ playerId, minutes: 90, goals: 0, assists: 0, yellow: 0, red: 0, shots: 0, saves: 0, ownGoals: 0, pensMissed: 0, ...o });
+  const rows = [row("mbappe", { goals: 2, shots: 5 }), row("vini", { yellow: 1, minutes: 55 }), row("courtois", { saves: 4 }), row("lamine", { assists: 1, red: 1 })];
+
+  it("answers itself from the box score", () => {
+    expect(answerSpec({ t: "p_goal2", player: "mbappe" }, f, rows)).toBe("Sí");
+    expect(answerSpec({ t: "p_yellow", player: "vini" }, f, rows)).toBe("Sí");
+    expect(answerSpec({ t: "p_60", player: "vini" }, f, rows)).toBe("No");
+    expect(answerSpec({ t: "p_saves3", player: "courtois" }, f, rows)).toBe("Sí");
+    expect(answerSpec({ t: "p_goal", player: "benched" }, f, rows)).toBe("No");
+    expect(answerSpec({ t: "t_win", team: "RMA" }, f, rows)).toBe("No");
+    expect(answerSpec({ t: "t_goals", team: "BAR", n: 2 }, f, rows)).toBe("Sí");
+    expect(answerSpec({ t: "m_goals_over", n: 3 }, f, rows)).toBe("Sí");
+    expect(answerSpec({ t: "m_cards_over", n: 2 }, f, rows)).toBe("No");
+    expect(answerSpec({ t: "m_red" }, f, rows)).toBe("Sí");
+    expect(answerSpec({ t: "m_draw" }, f, rows)).toBe("Sí");
   });
 
-  it("spots the same question reworded", () => {
-    expect(isDuplicate("¿Marcará Mbappé?", "marcara mbappe")).toBe(true);
-    expect(isDuplicate("¿Verá Vinícius una amarilla?", "¿Vinicius verá amarilla?")).toBe(true);
-    expect(isDuplicate("¿Marcará Mbappé?", "¿Marcará Vinícius?")).toBe(false);
+  it("writes the question and rejects anything off the menu", () => {
+    expect(questionText({ t: "p_yellow", player: "x" }, { player: "Vinícius Jr." })).toBe("¿Verá Vinícius Jr. una amarilla?");
+    expect(questionText({ t: "m_goals_over", n: 1 }, {})).toBe("¿Habrá más de 1 gol?");
+    const ctx = { homeId: "RMA", awayId: "BAR" };
+    expect(validateSpec({ t: "p_goal", player: "x" }, { ...ctx, player: { teamId: "SEV", position: "FWD", active: true } })).toBe("custom_player");
+    expect(validateSpec({ t: "p_saves3", player: "x" }, { ...ctx, player: { teamId: "RMA", position: "FWD", active: true } })).toBe("custom_player");
+    expect(validateSpec({ t: "m_goals_over", n: 40 }, ctx)).toBe("custom_bad");
+    expect(validateSpec({ t: "t_win", team: "SEV" }, ctx)).toBe("custom_bad");
+    expect(validateSpec({ t: "hack" }, ctx)).toBe("custom_bad");
+    expect(validateSpec({ t: "t_goals", team: "BAR", n: 3, extra: 1 }, ctx)).toEqual({ t: "t_goals", team: "BAR", n: 3 });
+    expect(specKey({ t: "m_goals_over", n: 2 })).not.toBe(specKey({ t: "m_goals_over", n: 3 }));
   });
 
   it("closes 48 h before the matchday starts", () => {

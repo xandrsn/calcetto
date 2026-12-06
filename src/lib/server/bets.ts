@@ -5,10 +5,11 @@ import {
   CUSTOM_LEAD_MS,
   CUSTOM_PER_LEAGUE,
   CUSTOM_PER_USER,
-  isDuplicate,
+  questionText,
+  specKey,
   templatesFor,
-  tidyQuestion,
   topFixtures,
+  validateSpec,
 } from "@/lib/game/bets";
 import { leagueTable } from "@/lib/game/rules";
 import { canPick, phaseOf } from "@/lib/game/schedule";
@@ -73,17 +74,19 @@ export function createBlock(md: { lockAt: Date | null; lockedAt: Date | null } |
   return null;
 }
 
-export async function createQuestion(db: DB, user: SessionUser, fixtureId: string, raw: string, now = new Date()) {
+export async function createQuestion(db: DB, user: SessionUser, fixtureId: string, rawSpec: unknown, now = new Date()) {
   if (!user.leagueId) throw new GameError("needs_league", 409);
-  const question = tidyQuestion(raw ?? "");
-  if (question.length < 12 || question.length > 120) throw new GameError("custom_length");
   const [f] = await db.select().from(S.fixtures).where(eq(S.fixtures.id, fixtureId));
   if (!f) throw new GameError("no_fixture", 404);
   if (f.status !== "scheduled" || (f.kickoff && f.kickoff <= now)) throw new GameError("pick_locked", 423);
   const allowed = await creatableMatchdays(db, now);
-  const md = allowed.find((m) => m.number === f.matchday);
-  const block = createBlock(md, now);
+  const block = createBlock(allowed.find((m) => m.number === f.matchday), now);
   if (block) throw new GameError(block, 423);
+
+  const pid = (rawSpec as { player?: unknown } | null)?.player;
+  const [player] = typeof pid === "string" ? await db.select().from(S.players).where(eq(S.players.id, pid)) : [];
+  const spec = validateSpec(rawSpec, { homeId: f.homeId, awayId: f.awayId, player });
+  if (typeof spec === "string") throw new GameError(spec);
 
   const mdFx = await db.select({ id: S.fixtures.id }).from(S.fixtures).where(eq(S.fixtures.matchday, f.matchday));
   const theirs = await db
@@ -92,18 +95,19 @@ export async function createQuestion(db: DB, user: SessionUser, fixtureId: strin
     .where(and(eq(S.bets.leagueId, user.leagueId), inArray(S.bets.fixtureId, mdFx.map((x) => x.id))));
   if (theirs.filter((b) => b.createdBy === user.id).length >= CUSTOM_PER_USER) throw new GameError("custom_one_each", 409);
   if (theirs.filter((b) => !b.void).length >= CUSTOM_PER_LEAGUE) throw new GameError("custom_full", 409);
-  if (theirs.some((b) => !b.void && b.fixtureId === fixtureId && isDuplicate(b.question, question))) throw new GameError("custom_duplicate", 409);
+  if (theirs.some((b) => !b.void && b.fixtureId === fixtureId && b.spec && specKey(b.spec) === specKey(spec))) throw new GameError("custom_duplicate", 409);
 
+  const teams = new Map((await db.select().from(S.teams).where(inArray(S.teams.id, [f.homeId, f.awayId]))).map((t) => [t.id, t]));
+  const question = questionText(spec, { player: player?.shortName, team: "team" in spec ? teams.get(spec.team)?.name : undefined });
   const [bet] = await db
     .insert(S.bets)
-    .values({ fixtureId, kind: "custom", question, options: ["Sí", "No"], leagueId: user.leagueId, createdBy: user.id, createdAt: now })
+    .values({ fixtureId, kind: "custom", question, options: ["Sí", "No"], spec, leagueId: user.leagueId, createdBy: user.id, createdAt: now })
     .returning();
-  const teams = new Map((await db.select().from(S.teams).where(inArray(S.teams.id, [f.homeId, f.awayId]))).map((t) => [t.id, t.short]));
   await db.insert(S.activity).values({
     kind: "bet",
     leagueId: user.leagueId,
     userId: user.id,
-    message: `${user.username} pregunta en la J${f.matchday}: ${question} (${teams.get(f.homeId)}–${teams.get(f.awayId)})`,
+    message: `${user.username} pregunta en la J${f.matchday}: ${question} (${teams.get(f.homeId)?.short}–${teams.get(f.awayId)?.short})`,
   });
   return bet;
 }
@@ -118,20 +122,13 @@ export async function pickBet(db: DB, user: SessionUser, betId: number, option: 
   await db.insert(S.betPicks).values({ userId: user.id, betId, option }).onConflictDoUpdate({ target: [S.betPicks.userId, S.betPicks.betId], set: { option } });
 }
 
-/** Settle or void a community question: league admins for their league, app admins for any. */
-export async function answerQuestion(db: DB, user: SessionUser, betId: number, answer: string | null, now = new Date()) {
+/** Void a community question (moderation): league admins for their league, app admins for any. */
+export async function voidQuestion(db: DB, user: SessionUser, betId: number) {
   const [b] = await db.select().from(S.bets).where(eq(S.bets.id, betId));
   if (!b || b.kind !== "custom" || !b.leagueId) throw new GameError("no_bet", 404);
   if (!user.isAdmin && !(user.leagueAdmin && user.leagueId === b.leagueId)) throw new GameError("forbidden", 403);
   if (b.resolvedAt) throw new GameError("bet_settled", 409);
-  if (answer == null) {
-    await db.update(S.bets).set({ void: true, answer: null }).where(eq(S.bets.id, betId));
-    return;
-  }
-  if (!b.options.includes(answer)) throw new GameError("bad_option");
-  const [f] = await db.select().from(S.fixtures).where(eq(S.fixtures.id, b.fixtureId));
-  if (!f || (f.status === "scheduled" && (!f.kickoff || f.kickoff > now))) throw new GameError("not_started", 423);
-  await db.update(S.bets).set({ answer, void: false }).where(eq(S.bets.id, betId));
+  await db.update(S.bets).set({ void: true, answer: null }).where(eq(S.bets.id, betId));
 }
 
 /** One matchday as the Jornada screen shows it: games, quiniela, every question. */
@@ -204,8 +201,7 @@ export async function matchdayFeed(db: DB, user: SessionUser, number: number | n
         mine: mine.find((p) => p.betId === b.id)?.option ?? null,
         counts: Object.fromEntries(counts.filter((c) => c.betId === b.id).map((c) => [c.option, c.n])),
         pickOpen: !b.void && !b.resolvedAt && !started(b.fixtureId),
-        canSettle: !!b.leagueId && isAdmin && !b.resolvedAt && !b.void,
-        canAnswer: !!b.leagueId && isAdmin && !b.resolvedAt && !b.void && started(b.fixtureId),
+        canVoid: !!b.leagueId && isAdmin && !b.resolvedAt && !b.void,
       }))
       .sort((a, b) => Number(b.official) - Number(a.official) || (fxById.get(a.fixtureId)?.kickoff?.getTime() ?? 0) - (fxById.get(b.fixtureId)?.kickoff?.getTime() ?? 0) || a.id - b.id),
     create: {

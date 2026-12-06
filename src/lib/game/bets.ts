@@ -3,7 +3,8 @@ import type { BetKind } from "@/lib/db/schema";
 /**
  * Official questions: five a matchday, on its five biggest games, each from a
  * template that answers itself from the final score and box score.
- * Community questions (kind "custom") are yes/no and answered by an admin.
+ * Community questions (kind "custom") are yes/no, built from a QSpec so
+ * they too answer themselves from the box score.
  */
 export const BET_TEMPLATES: { kind: Exclude<BetKind, "custom" | "winner">; question: string; options: string[] }[] = [
   { kind: "total_goals", question: "¿Cuántos goles habrá?", options: ["0", "1", "2-3", "4+"] },
@@ -20,8 +21,6 @@ export const CUSTOM_PER_USER = 1;
 export const CUSTOM_PER_LEAGUE = 12;
 /** Community questions close this long before the matchday locks. */
 export const CUSTOM_LEAD_MS = 48 * 3_600_000;
-/** An unanswered community question is voided this long after kick-off. */
-export const CUSTOM_ANSWER_WINDOW_MS = 7 * 24 * 3_600_000;
 
 function hash(s: string) {
   let h = 2166136261;
@@ -84,33 +83,111 @@ export function autoAnswer(
   }
 }
 
-/** Normalised text for spotting the same question asked twice. */
-export function questionKey(q: string) {
-  return q
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9 ]+/g, " ")
-    .split(/\s+/)
-    .filter((w) => w.length > 2 && !STOP.has(w))
-    .sort()
-    .join(" ");
-}
-const STOP = new Set(["el", "la", "los", "las", "del", "que", "una", "uno", "por", "con", "para", "hay", "habra", "mas"]);
+// ── Community questions ─────────────────────────────────────────────────────
 
-/** Two questions on the same game that say the same thing. */
-export function isDuplicate(a: string, b: string) {
-  const x = new Set(questionKey(a).split(" ").filter(Boolean));
-  const y = new Set(questionKey(b).split(" ").filter(Boolean));
-  if (!x.size || !y.size) return false;
-  const inter = [...x].filter((w) => y.has(w)).length;
-  return inter / (x.size + y.size - inter) >= 0.8;
+/** What a community question asks, in a form the box score can answer. */
+export type QSpec =
+  | { t: "p_goal" | "p_goal2" | "p_assist" | "p_ga" | "p_yellow" | "p_red" | "p_60" | "p_shots3" | "p_saves3"; player: string }
+  | { t: "m_goals_over" | "m_cards_over"; n: number }
+  | { t: "m_btts" | "m_draw" | "m_red" | "m_own_goal" | "m_pen_missed" }
+  | { t: "t_win" | "t_score" | "t_clean"; team: string }
+  | { t: "t_goals"; team: string; n: number };
+
+type QDef = { label: string; about: "player" | "match" | "team"; text: (x: { p?: string; team?: string; n?: number }) => string; n?: { min: number; max: number; def: number }; gkOnly?: boolean };
+
+/** The menu the question builder offers, in order. */
+export const QUESTIONS: Record<QSpec["t"], QDef> = {
+  p_goal: { about: "player", label: "Marca", text: ({ p }) => `¿Marcará ${p}?` },
+  p_goal2: { about: "player", label: "Marca dos o más", text: ({ p }) => `¿Marcará ${p} dos o más goles?` },
+  p_assist: { about: "player", label: "Da una asistencia", text: ({ p }) => `¿Dará ${p} una asistencia?` },
+  p_ga: { about: "player", label: "Marca o asiste", text: ({ p }) => `¿Marcará o asistirá ${p}?` },
+  p_yellow: { about: "player", label: "Ve una amarilla", text: ({ p }) => `¿Verá ${p} una amarilla?` },
+  p_red: { about: "player", label: "Ve una roja", text: ({ p }) => `¿Verá ${p} una roja?` },
+  p_60: { about: "player", label: "Juega 60 minutos o más", text: ({ p }) => `¿Jugará ${p} 60 minutos o más?` },
+  p_shots3: { about: "player", label: "Tira 3 veces o más", text: ({ p }) => `¿Tirará ${p} 3 veces o más?` },
+  p_saves3: { about: "player", label: "Hace 3 paradas o más", text: ({ p }) => `¿Hará ${p} 3 paradas o más?`, gkOnly: true },
+  t_win: { about: "team", label: "Gana", text: ({ team }) => `¿Ganará el ${team}?` },
+  t_score: { about: "team", label: "Marca", text: ({ team }) => `¿Marcará el ${team}?` },
+  t_clean: { about: "team", label: "Deja la portería a cero", text: ({ team }) => `¿Dejará el ${team} la portería a cero?` },
+  t_goals: { about: "team", label: "Marca X o más", text: ({ team, n }) => `¿Marcará el ${team} ${n} o más goles?`, n: { min: 2, max: 5, def: 2 } },
+  m_goals_over: { about: "match", label: "Más de X goles", text: ({ n }) => `¿Habrá más de ${n} ${n === 1 ? "gol" : "goles"}?`, n: { min: 0, max: 6, def: 2 } },
+  m_cards_over: { about: "match", label: "Más de X tarjetas", text: ({ n }) => `¿Habrá más de ${n} tarjetas?`, n: { min: 1, max: 10, def: 5 } },
+  m_btts: { about: "match", label: "Marcan los dos", text: () => "¿Marcarán los dos equipos?" },
+  m_draw: { about: "match", label: "Acaba en empate", text: () => "¿Acabará en empate?" },
+  m_red: { about: "match", label: "Hay alguna roja", text: () => "¿Habrá alguna roja?" },
+  m_own_goal: { about: "match", label: "Hay gol en propia", text: () => "¿Habrá algún gol en propia?" },
+  m_pen_missed: { about: "match", label: "Se falla un penalti", text: () => "¿Fallará alguien un penalti?" },
+};
+
+export function questionText(spec: QSpec, names: { player?: string; team?: string }) {
+  const n = "n" in spec ? spec.n : undefined;
+  return QUESTIONS[spec.t].text({ p: names.player, team: names.team, n });
 }
 
-/** Trim and punctuate a question: "marca mbappe" → "¿Marca mbappe?" */
-export function tidyQuestion(raw: string) {
-  let q = raw.replace(/\s+/g, " ").trim().replace(/^¿+/, "").replace(/\?+$/, "").trim();
-  if (!q) return "";
-  q = q[0].toUpperCase() + q.slice(1);
-  return `¿${q}?`;
+/** Same question twice on one game: same type, same subject, same number. */
+export function specKey(s: QSpec) {
+  return [s.t, "player" in s ? s.player : "", "team" in s ? s.team : "", "n" in s ? s.n : ""].join("|");
+}
+
+/** Check a spec from the client; returns the clean spec or an error code. */
+export function validateSpec(raw: unknown, ctx: { homeId: string; awayId: string; player?: { teamId: string; position: string; active: boolean } }): QSpec | string {
+  const s = raw as Record<string, unknown> | null;
+  const t = s?.t as QSpec["t"];
+  const def = t && QUESTIONS[t];
+  if (!def) return "custom_bad";
+  if (def.about === "player") {
+    const p = ctx.player;
+    if (typeof s!.player !== "string" || !p || !p.active || (p.teamId !== ctx.homeId && p.teamId !== ctx.awayId)) return "custom_player";
+    if (def.gkOnly && p.position !== "GK") return "custom_player";
+    return { t, player: s!.player } as QSpec;
+  }
+  let n: number | undefined;
+  if (def.n) {
+    n = Number(s!.n);
+    if (!Number.isInteger(n) || n < def.n.min || n > def.n.max) return "custom_bad";
+  }
+  if (def.about === "team") {
+    if (s!.team !== ctx.homeId && s!.team !== ctx.awayId) return "custom_bad";
+    return (n != null ? { t, team: s!.team, n } : { t, team: s!.team }) as QSpec;
+  }
+  return (n != null ? { t, n } : { t }) as QSpec;
+}
+
+export type BoxRow = { playerId: string; minutes: number; goals: number; assists: number; yellow: number; red: number; shots: number; saves: number; ownGoals: number; pensMissed: number };
+
+/** Answer a community question from the final score and box score. A player who didn't play: "No". */
+export function answerSpec(spec: QSpec, f: { homeId: string; awayId: string; homeScore: number; awayScore: number }, rows: BoxRow[]): "Sí" | "No" {
+  const yes = (b: boolean) => (b ? "Sí" : "No");
+  const sum = (k: keyof BoxRow) => rows.reduce((a, r) => a + (r[k] as number), 0);
+  const goalsOf = (team: string) => (team === f.homeId ? f.homeScore : f.awayScore);
+  const against = (team: string) => (team === f.homeId ? f.awayScore : f.homeScore);
+  if ("player" in spec) {
+    const r = rows.find((x) => x.playerId === spec.player);
+    if (!r || r.minutes <= 0) return "No";
+    switch (spec.t) {
+      case "p_goal": return yes(r.goals >= 1);
+      case "p_goal2": return yes(r.goals >= 2);
+      case "p_assist": return yes(r.assists >= 1);
+      case "p_ga": return yes(r.goals + r.assists >= 1);
+      case "p_yellow": return yes(r.yellow >= 1);
+      case "p_red": return yes(r.red >= 1);
+      case "p_60": return yes(r.minutes >= 60);
+      case "p_shots3": return yes(r.shots >= 3);
+      case "p_saves3": return yes(r.saves >= 3);
+    }
+  }
+  switch (spec.t) {
+    case "t_win": return yes(goalsOf(spec.team) > against(spec.team));
+    case "t_score": return yes(goalsOf(spec.team) > 0);
+    case "t_clean": return yes(against(spec.team) === 0);
+    case "t_goals": return yes(goalsOf(spec.team) >= spec.n);
+    case "m_goals_over": return yes(f.homeScore + f.awayScore > spec.n);
+    case "m_cards_over": return yes(sum("yellow") + sum("red") > spec.n);
+    case "m_btts": return yes(f.homeScore > 0 && f.awayScore > 0);
+    case "m_draw": return yes(f.homeScore === f.awayScore);
+    case "m_red": return yes(sum("red") > 0);
+    case "m_own_goal": return yes(sum("ownGoals") > 0);
+    case "m_pen_missed": return yes(sum("pensMissed") > 0);
+  }
+  return "No";
 }

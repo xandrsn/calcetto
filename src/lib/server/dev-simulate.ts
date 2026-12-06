@@ -14,6 +14,7 @@ import { FORMATIONS, POSITIONS, SQUAD_SHAPE, parseFormation, type Position } fro
 import { lockMatchday, resolveMain } from "./tick";
 import { ingestStats, recomputeWindows } from "./sync";
 import { publishOfficialBets } from "./bets";
+import { questionText, type QSpec } from "@/lib/game/bets";
 
 const LEAGUE = "lg_dev";
 const pick = <T,>(xs: T[]) => xs[Math.floor(Math.random() * xs.length)];
@@ -81,20 +82,23 @@ export async function simulateSeason(db: DB) {
     return m.lockAt && m.lockAt < now && fx.length > 0 && fx.every((f) => f.status === "finished" && f.statsIngestedAt);
   });
   const current = mds.find((m) => !finished.includes(m) && m.lockAt && m.lockAt <= now && !(m.closedAt));
-  const QUESTIONS = ["¿Habrá algún penalti?", "¿Habrá gol en los primeros 15 minutos?", "¿Habrá algún gol de cabeza?", "¿Acabará alguno con diez?", "¿Habrá remontada?", "¿Marcará un suplente?"];
+  const teamName = new Map((await db.select().from(S.teams)).map((t) => [t.id, t.name]));
 
-  /** Two or three community questions, asked well before the deadline; answered if the game is over. */
+  /** Two or three community questions, built like the app builds them; settled from the box score. */
   async function communityQuestions(m: (typeof mds)[number], fx: (typeof allFx)[number][]) {
+    if (!fx.length) return;
     const askers = shuffle(ids).slice(0, 2 + Math.floor(Math.random() * 2));
     const at = new Date(Math.min(now.getTime() - 3_600_000, m.lockAt!.getTime() - 3 * 86_400_000));
-    for (const [i, u] of askers.entries()) {
+    for (const u of askers) {
       const f = pick(fx);
-      const done = f.status === "finished";
-      const [b] = await db
-        .insert(S.bets)
-        .values({ fixtureId: f.id, kind: "custom", question: QUESTIONS[(m.number + i) % QUESTIONS.length], options: ["Sí", "No"], leagueId: LEAGUE, createdBy: u, createdAt: at, answer: done ? pick(["Sí", "No"]) : null })
-        .returning();
-      await db.insert(S.activity).values({ kind: "bet", leagueId: LEAGUE, userId: u, message: `${name.get(u)} pregunta en la J${m.number}: ${b.question}`, createdAt: at });
+      const side = pick([f.homeId, f.awayId]);
+      const star = pick(pool.filter((p) => p.teamId === side && p.position !== "GK").sort((a, b) => b.appearances - a.appearances).slice(0, 5));
+      const options: QSpec[] = [{ t: "t_win", team: side }, { t: "t_clean", team: side }, { t: "m_goals_over", n: 2 }, { t: "m_cards_over", n: 5 }, { t: "m_btts" }];
+      if (star) options.push({ t: "p_goal", player: star.id }, { t: "p_yellow", player: star.id }, { t: "p_ga", player: star.id });
+      const spec = pick(options);
+      const question = questionText(spec, { player: star?.shortName, team: "team" in spec ? teamName.get(spec.team) : undefined });
+      await db.insert(S.bets).values({ fixtureId: f.id, kind: "custom", question, options: ["Sí", "No"], spec, leagueId: LEAGUE, createdBy: u, createdAt: at });
+      await db.insert(S.activity).values({ kind: "bet", leagueId: LEAGUE, userId: u, message: `${name.get(u)} pregunta en la J${m.number}: ${question}`, createdAt: at });
     }
   }
 

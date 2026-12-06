@@ -7,10 +7,10 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client/api";
 import { useStore } from "@/lib/client/store";
 import type { FeedBet, MatchdayFeed } from "@/lib/client/types";
-import { fmtDay, fmtDayLong, fmtTime } from "@/lib/client/format";
+import { fmtDay, fmtTime } from "@/lib/client/format";
 import { BET_STAKE, QUINIELA_CORRECT, QUINIELA_PLENO } from "@/lib/game/rules";
-import { tidyQuestion } from "@/lib/game/bets";
-import { Button, Empty, Page, Pill, Segmented, Sheet, Skeleton, spring, useNow } from "@/components/ui";
+import { QuestionBuilder } from "@/components/question-builder";
+import { Button, Empty, Page, Pill, Segmented, Skeleton, spring } from "@/components/ui";
 import { Crest } from "@/components/player";
 import { IconLock } from "@/components/icons";
 
@@ -75,10 +75,10 @@ function JornadaInner() {
       load(view);
     }
   }
-  async function settle(b: FeedBet, answer: string | null) {
+  async function voidBet(b: FeedBet) {
     try {
-      await api("/api/bets", { body: { action: "answer", betId: b.id, answer } });
-      toast(answer ? `Resuelta: ${answer}` : "Pregunta anulada");
+      await api("/api/bets", { body: { action: "void", betId: b.id } });
+      toast("Pregunta anulada");
       load(view);
     } catch (e) {
       toast((e as Error).message, "error");
@@ -138,7 +138,7 @@ function JornadaInner() {
             {official.length ? (
               <div className="ruled">
                 {official.map((b) => (
-                  <BetRow key={b.id} b={b} f={fxById.get(b.fixtureId)} teams={teams} onPick={(o) => bet(b, o)} onSettle={(a) => settle(b, a)} />
+                  <BetRow key={b.id} b={b} f={fxById.get(b.fixtureId)} teams={teams} onPick={(o) => bet(b, o)} onVoid={() => voidBet(b)} />
                 ))}
               </div>
             ) : (
@@ -176,7 +176,7 @@ function JornadaInner() {
             {custom.length ? (
               <div className="ruled">
                 {custom.map((b) => (
-                  <BetRow key={b.id} b={b} f={fxById.get(b.fixtureId)} teams={teams} onPick={(o) => bet(b, o)} onSettle={(a) => settle(b, a)} />
+                  <BetRow key={b.id} b={b} f={fxById.get(b.fixtureId)} teams={teams} onPick={(o) => bet(b, o)} onVoid={() => voidBet(b)} />
                 ))}
               </div>
             ) : (
@@ -186,11 +186,10 @@ function JornadaInner() {
         </>
       )}
 
-      <CreateSheet
+      <QuestionBuilder
         open={creating}
         onClose={() => setCreating(false)}
         md={md}
-        teams={teams}
         onDone={() => {
           setCreating(false);
           load(view);
@@ -302,7 +301,7 @@ function QuinielaRow({ f, mine, onPick }: { f: Fx; mine?: string; onPick: (s: st
   );
 }
 
-function BetRow({ b, f, teams, onPick, onSettle }: { b: FeedBet; f?: Fx; teams: TeamMap; onPick: (o: string) => void; onSettle: (a: string | null) => void }) {
+function BetRow({ b, f, teams, onPick, onVoid }: { b: FeedBet; f?: Fx; teams: TeamMap; onPick: (o: string) => void; onVoid: () => void }) {
   const total = Object.values(b.counts).reduce((x, y) => x + y, 0);
   // What this question paid me: winners split the losers' stakes (see betPayouts).
   const winners = b.answer ? (b.counts[b.answer] ?? 0) : 0;
@@ -345,98 +344,13 @@ function BetRow({ b, f, teams, onPick, onSettle }: { b: FeedBet; f?: Fx; teams: 
           {b.answer ? ` · Resultado: ${b.answer}` : !b.pickOpen && !b.void ? " · Cerrada" : ""}
           {payout != null && <span className={clsx("ml-1.5 font-semibold tabular", payout > 0 ? "text-good" : payout < 0 ? "text-bad" : "text-muted")}>{payout > 0 ? `+${payout}` : payout < 0 ? `−${-payout}` : "±0"}</span>}
         </span>
-        {b.canSettle && (
-          <button onClick={() => onSettle(null)} className="h-8 px-2 -mr-2 rounded-lg hover:text-fg hover:bg-white/[0.06]">
+        {b.canVoid && (
+          <button onClick={onVoid} className="h-8 px-2 -mr-2 rounded-lg hover:text-fg hover:bg-white/[0.06]">
             Anular
           </button>
         )}
       </div>
-      {b.canAnswer && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-muted">¿Cómo acabó?</span>
-          {b.options.map((o) => (
-            <Button key={o} size="sm" variant="ghost" onClick={() => onSettle(o)}>
-              {o}
-            </Button>
-          ))}
-        </div>
-      )}
     </div>
-  );
-}
-
-function CreateSheet({ open, onClose, md, teams, onDone }: { open: boolean; onClose: () => void; md: MatchdayFeed; teams: TeamMap; onDone: () => void }) {
-  const { toast } = useStore();
-  const now = useNow(60_000);
-  const options = md.fixtures.filter((f) => f.status === "scheduled" && (!f.kickoff || new Date(f.kickoff).getTime() > now));
-  const [fixtureId, setFixtureId] = useState<string>("");
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const fid = fixtureId || options[0]?.id || "";
-  const f = options.find((x) => x.id === fid);
-  const preview = tidyQuestion(text);
-  const ok = !!f && preview.length >= 12 && preview.length <= 120;
-
-  async function publish() {
-    setBusy(true);
-    try {
-      await api("/api/bets", { body: { action: "create", fixtureId: fid, question: text } });
-      toast("Pregunta publicada");
-      setText("");
-      onDone();
-    } catch (e) {
-      toast((e as Error).message, "error");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Sheet open={open} onClose={onClose} title={`Pregunta · J${md.number}`}>
-      <p className="text-sm text-muted -mt-1">Sí o no, sobre un partido de la jornada, y que se pueda comprobar al acabar. Tienes una por jornada.</p>
-      <label className="block mt-4 text-sm font-medium" htmlFor="q-fx">
-        Partido
-      </label>
-      <select id="q-fx" value={fid} onChange={(e) => setFixtureId(e.target.value)} className="mt-1.5 w-full h-11 rounded-xl bg-black/25 ring-1 ring-inset ring-white/10 px-3 text-[16px]">
-        {options.map((x) => (
-          <option key={x.id} value={x.id}>
-            {teams.get(x.homeId)?.name} – {teams.get(x.awayId)?.name} · {fmtDay(x.kickoff)}
-          </option>
-        ))}
-      </select>
-      <label className="block mt-4 text-sm font-medium" htmlFor="q-text">
-        Pregunta
-      </label>
-      <textarea
-        id="q-text"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        maxLength={118}
-        rows={2}
-        placeholder="¿Verá Vinícius una amarilla?"
-        className="mt-1.5 w-full rounded-xl bg-black/25 ring-1 ring-inset ring-white/10 px-3 py-2.5 text-[16px] resize-none placeholder:text-faint"
-      />
-      <div className="mt-4 rounded-xl border border-gold/40 bg-gold/[0.06] p-3.5 text-sm">
-        <p className="font-semibold text-gold">No se puede deshacer</p>
-        <p className="text-muted mt-1">Una vez publicada no podrás cambiarla ni borrarla. Tu respuesta sí, hasta que empiece el partido.</p>
-        {ok && f && (
-          <p className="mt-2.5 text-fg">
-            <span className="text-muted">
-              {teams.get(f.homeId)?.short}–{teams.get(f.awayId)?.short}, {fmtDayLong(f.kickoff)}:
-            </span>{" "}
-            {preview} <span className="text-muted">Sí / No</span>
-          </p>
-        )}
-      </div>
-      <div className="mt-4 mb-2 flex gap-2">
-        <Button variant="quiet" onClick={onClose}>
-          Cancelar
-        </Button>
-        <Button className="flex-1" disabled={!ok} loading={busy} onClick={publish}>
-          Publicar pregunta
-        </Button>
-      </div>
-    </Sheet>
   );
 }
 
