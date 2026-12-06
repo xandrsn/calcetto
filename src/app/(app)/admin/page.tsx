@@ -28,13 +28,6 @@ export default function Admin() {
 
   if (!state?.me?.isAdmin) return <Empty title="Solo admin" />;
 
-  // Local testing tools (the server refuses them on Vercel).
-  const dev = process.env.NODE_ENV !== "production";
-  async function devAct(what: "deal" | "openCards" | "realSchedule", msg: string) {
-    const r = (await act({ action: "dev", what }, msg)) as { matchday?: number } | undefined;
-    if (what === "deal" && r?.matchday) localStorage.removeItem(`calcetto:pack:${r.matchday}`);
-  }
-
   async function act(body: object, msg = "Hecho") {
     setBusy(true);
     try {
@@ -52,17 +45,6 @@ export default function Admin() {
 
   return (
     <Page className="flex flex-col gap-5">
-      {dev && (
-        <Glass className="p-5 border-dashed">
-          <SectionTitle>Pruebas (solo en local)</SectionTitle>
-          <p className="text-sm text-muted -mt-1 mb-4">Para probar las cartas sin esperar al cierre. No existe en producción.</p>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={busy} onClick={() => devAct("deal", "Sobre nuevo repartido. Ve a Cartas.")}>Repartirme un sobre nuevo</Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => devAct("openCards", "Fase de cartas abierta")}>Abrir fase de cartas ya</Button>
-            <Button size="sm" variant="quiet" disabled={busy} onClick={() => devAct("realSchedule", "Horario real restaurado")}>Volver al horario real</Button>
-          </div>
-        </Glass>
-      )}
       <h1 className="font-display text-[36px] sm:text-[42px] leading-[1.02] font-semibold">Admin</h1>
       <Glass className="p-5 flex flex-wrap gap-2 items-center">
         <span className="flex-1 text-sm text-muted min-w-[200px]">El cron sincroniza calendario, resultados y puntos cada 15 min. Puedes forzarlo:</span>
