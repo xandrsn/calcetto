@@ -2,38 +2,66 @@
 
 import clsx from "clsx";
 import { motion } from "motion/react";
-import { useEffect, useRef } from "react";
 import { spring } from "./ui";
 
-/** Horizontal strip of matchdays; the chosen one scrolls into view. */
-export function MatchdayStrip({ list, value, current, onChange, layoutId = "md-strip" }: { list: number[]; value: number; current: number | null; onChange: (n: number) => void; layoutId?: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.querySelector<HTMLElement>(`[data-md="${value}"]`)?.scrollIntoView({ inline: "center", block: "nearest" });
-  }, [value]);
+const AROUND = 2;
+const day = (d?: string | null) => (d ? new Date(d).toLocaleDateString("es-ES", { day: "numeric", month: "short" }).replace(".", "") : "");
+
+/**
+ * The chosen matchday with a couple either side, in the order they're played
+ * (a rearranged round can come before a lower number). Arrows step one at a time.
+ */
+export function MatchdayStrip({
+  list,
+  value,
+  current,
+  onChange,
+  dates,
+  layoutId = "md-strip",
+}: {
+  list: number[];
+  value: number;
+  current: number | null;
+  onChange: (n: number) => void;
+  dates?: Record<string, string | null>;
+  layoutId?: string;
+}) {
+  const i = Math.max(0, list.indexOf(value));
+  const from = Math.max(0, Math.min(i - AROUND, list.length - (AROUND * 2 + 1)));
+  const shown = list.slice(from, from + AROUND * 2 + 1);
+  const step = (d: number) => list[i + d] != null && onChange(list[i + d]);
+  const arrow = "shrink-0 size-11 grid place-items-center rounded-[10px] text-muted hover:text-fg hover:bg-white/[0.05] disabled:opacity-25 disabled:pointer-events-none transition-colors duration-200";
+
   return (
-    <div ref={ref} className="-mx-4 sm:mx-0 px-4 sm:px-0 flex gap-1.5 overflow-x-auto no-scrollbar" role="tablist" aria-label="Jornadas">
-      {list.map((m) => {
-        const on = m === value;
-        return (
-          <button
-            key={m}
-            data-md={m}
-            role="tab"
-            aria-selected={on}
-            onClick={() => onChange(m)}
-            className={clsx(
-              "relative shrink-0 h-10 min-w-11 px-3 rounded-[10px] text-sm font-semibold tabular transition-colors duration-200",
-              on ? "text-accent-ink" : "bg-black/15 ring-1 ring-inset ring-white/[0.07] text-muted hover:text-fg",
-            )}
-          >
-            {on && <motion.span layoutId={layoutId} transition={spring} className="absolute inset-0 rounded-[10px] bg-accent" />}
-            <span className="relative">J{m}</span>
-            {m === current && !on && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-gold" aria-label="Jornada actual" />}
-          </button>
-        );
-      })}
+    <div className="flex items-center gap-1" aria-label="Jornadas">
+      <button type="button" className={arrow} onClick={() => step(-1)} disabled={i <= 0} aria-label="Jornada anterior">
+        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+      </button>
+      <div className="flex-1 grid gap-1" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }} role="tablist">
+        {shown.map((m) => {
+          const on = m === value;
+          return (
+            <button
+              key={m}
+              role="tab"
+              aria-selected={on}
+              onClick={() => onChange(m)}
+              className={clsx(
+                "relative h-12 rounded-[10px] flex flex-col items-center justify-center leading-none transition-colors duration-200",
+                on ? "text-accent-ink" : "text-muted hover:text-fg hover:bg-white/[0.04]",
+              )}
+            >
+              {on && <motion.span layoutId={layoutId} transition={spring} className="absolute inset-0 rounded-[10px] bg-accent" />}
+              <span className="relative text-sm font-semibold tabular">J{m}</span>
+              {dates && <span className={clsx("relative mt-1 text-[10.5px] tabular", on ? "text-accent-ink/70" : "text-faint")}>{day(dates[m])}</span>}
+              {m === current && !on && <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-gold" aria-label="Jornada actual" />}
+            </button>
+          );
+        })}
+      </div>
+      <button type="button" className={arrow} onClick={() => step(1)} disabled={i >= list.length - 1} aria-label="Jornada siguiente">
+        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg>
+      </button>
     </div>
   );
 }
-

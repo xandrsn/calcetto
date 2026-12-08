@@ -37,10 +37,10 @@ export default function Clasificacion() {
         </div>
         <div className="flex items-center gap-2">
           <Button size="sm" variant="ghost" onClick={() => setInvite(true)}>Invitar</Button>
-          <Segmented layoutId="clas-tab" value={tab} onChange={setTab} options={[{ value: "pena", label: "Peña" }, { value: "liga", label: "LaLiga" }]} />
+          <Segmented layoutId="clas-tab" value={tab} onChange={setTab} options={[{ value: "pena", label: "Mi liga" }, { value: "liga", label: "LaLiga" }]} />
         </div>
       </div>
-      <Sheet open={invite} onClose={() => setInvite(false)} title="Invitar a la peña">
+      <Sheet open={invite} onClose={() => setInvite(false)} title="Invitar a la liga">
         <p className="text-sm text-muted mb-4">Pasa este código. Al registrarse, elige «Unirme» y lo escribe.</p>
         {state?.league && <InviteCode code={state.league.code} league={state.league.name} />}
         <div className="h-3" />

@@ -106,15 +106,15 @@ export function LeaguePanel() {
         open={!!ask}
         onClose={() => setAsk(null)}
         title={ask?.kind === "remove" ? `¿Sacar a ${ask.username}?` : "¿Crear un código nuevo?"}
-        label={ask?.kind === "remove" ? "Sacar de la peña" : "Crear código nuevo"}
+        label={ask?.kind === "remove" ? "Sacar de la liga" : "Crear código nuevo"}
         danger={ask?.kind === "remove"}
         onConfirm={async () => {
           if (!ask) return;
-          const ok = ask.kind === "remove" ? await act({ action: "remove", userId: ask.id }, "Fuera de la peña") : await act({ action: "newCode" }, "Código nuevo creado");
+          const ok = ask.kind === "remove" ? await act({ action: "remove", userId: ask.id }, "Fuera de la liga") : await act({ action: "newCode" }, "Código nuevo creado");
           if (ok) setAsk(null);
         }}
       >
-        {ask?.kind === "remove" ? "Deja de ver la peña y su equipo sale de la clasificación. Puede volver a entrar con el código." : "El código actual dejará de funcionar. Quien ya está dentro no se ve afectado."}
+        {ask?.kind === "remove" ? "Deja de ver la liga y su equipo sale de la clasificación. Puede volver a entrar con el código." : "El código actual dejará de funcionar. Quien ya está dentro no se ve afectado."}
       </ConfirmSheet>
     </Glass>
   );

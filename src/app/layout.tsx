@@ -1,13 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Schibsted_Grotesk } from "next/font/google";
+import { Archivo, Schibsted_Grotesk } from "next/font/google";
 import "./globals.css";
 
-const display = Bricolage_Grotesque({ subsets: ["latin"], axes: ["wdth", "opsz"], variable: "--font-display" });
+const display = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-display" });
 const body = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-body" });
 
 export const metadata: Metadata = {
   title: "Pachanga",
-  description: "Fantasy de LaLiga para la peña.",
+  description: "Fantasy de LaLiga con tus amigos.",
   appleWebApp: { capable: true, title: "Pachanga", statusBarStyle: "black-translucent" },
 };
 

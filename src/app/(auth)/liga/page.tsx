@@ -93,7 +93,7 @@ export default function Liga() {
             <h1 className="font-display text-[34px] leading-[1.02] font-semibold">Crea tu liga</h1>
             <p className="mt-2 text-sm text-muted">Te daremos un código para invitar a los demás. Serás quien la administra.</p>
             <label htmlFor="lg-name" className="block mt-8 text-sm font-medium text-muted">Nombre de la liga</label>
-            <input id="lg-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="La peña del domingo" className={`${input} mt-2`} />
+            <input id="lg-name" autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Liga del domingo" className={`${input} mt-2`} />
             {err && <p className="mt-3 text-sm text-bad">{err}</p>}
             <Button type="submit" size="lg" loading={busy} disabled={name.trim().length < 2} className="mt-6 w-full">Crear liga</Button>
             <Button type="button" variant="quiet" className="mt-3 w-full" onClick={() => go("join")}>Tengo un código</Button>

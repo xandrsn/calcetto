@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "@/lib/client/api";
 import { useStore } from "@/lib/client/store";
 import { fmtTime } from "@/lib/client/format";
@@ -47,6 +47,7 @@ export function ChatPanel({ full }: { full?: boolean }) {
   const [active, setActive] = useState(0);
   const [mentionClosed, setMentionClosed] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listId = useId();
   // Optimistic: the bubble shows at once; on failure it stays, marked, with a retry.
   const [outbox, setOutbox] = useState<{ key: number; text: string; failed?: boolean }[]>([]);
   const endRef = useRef<HTMLDivElement>(null);
@@ -156,7 +157,7 @@ export function ChatPanel({ full }: { full?: boolean }) {
   return (
     <div ref={rootRef} className={clsx("flex flex-col min-h-0", full ? "h-[calc(100dvh-220px)]" : "h-full")}>
       <div className="flex items-center justify-between gap-2 px-4 pt-5 pb-2">
-        <h2 className="font-display text-xl font-semibold pl-1">La peña</h2>
+        <h2 className="font-display text-xl font-semibold pl-1 truncate min-w-0">{state?.league?.name ?? "Tu liga"}</h2>
         <Segmented layoutId={full ? "chat-tab-m" : "chat-tab"} value={tab} onChange={setTab} options={[{ value: "chat", label: "Chat" }, { value: "feed", label: "Actividad" }]} />
       </div>
       <div className="flex-1 overflow-y-auto no-scrollbar px-3">
@@ -213,7 +214,7 @@ export function ChatPanel({ full }: { full?: boolean }) {
           <AnimatePresence>
             {open && (
               <motion.ul
-                id="mention-list"
+                id={listId}
                 role="listbox"
                 aria-label="Mencionar a"
                 initial={{ opacity: 0, y: 6 }}
@@ -255,9 +256,9 @@ export function ChatPanel({ full }: { full?: boolean }) {
               onFocus={() => setMentionClosed(false)}
               role="combobox"
               aria-expanded={open}
-              aria-controls="mention-list"
+              aria-controls={listId}
               aria-autocomplete="list"
-              maxLength={500} placeholder="Escribe… usa @nombre para avisar" className="flex-1 h-11 bg-transparent outline-none text-[16px] min-w-0" />
+              maxLength={500} placeholder="Mensaje… @ para avisar a alguien" className="flex-1 h-11 bg-transparent outline-none text-[16px] min-w-0" />
             <button type="submit" disabled={!text.trim()} aria-label="Enviar" className="size-10 grid place-items-center rounded-xl bg-accent text-accent-ink disabled:opacity-30 transition">
               <IconSend className="size-[18px]" />
             </button>

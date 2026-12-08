@@ -13,7 +13,7 @@ import {
 } from "@/lib/game/bets";
 import { leagueTable } from "@/lib/game/rules";
 import { canPick, phaseOf } from "@/lib/game/schedule";
-import { GameError, matchdayContext } from "./game";
+import { chronological, GameError, matchdayContext } from "./game";
 import { leagueMembers } from "./league";
 import type { SessionUser } from "./auth";
 
@@ -176,7 +176,8 @@ export async function matchdayFeed(db: DB, user: SessionUser, number: number | n
 
   return {
     number: n,
-    matchdays: ctx.mds.map((m) => m.number),
+    matchdays: chronological(ctx.mds).map((m) => m.number),
+    dates: Object.fromEntries(ctx.mds.map((m) => [m.number, m.windowStart])),
     current: ctx.editable?.number ?? ctx.live?.number ?? null,
     phase: phaseOf(md, now),
     lockAt: md.lockAt,

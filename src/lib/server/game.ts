@@ -22,6 +22,11 @@ export async function matchdayContext(db: DB, now = new Date()) {
   return { mds, editable, live, lastResolved };
 }
 
+/** Matchdays in the order they're played: by the main block's first kickoff, else by number. */
+export function chronological<M extends { number: number; windowStart: Date | null }>(mds: M[]) {
+  return [...mds].sort((a, b) => (a.windowStart?.getTime() ?? Infinity) - (b.windowStart?.getTime() ?? Infinity) || a.number - b.number);
+}
+
 /** Players whose club has already kicked off in the matchday being prepared (brought-forward games). */
 export async function lockedPlayers(db: DB, md: number | null, now = new Date()) {
   if (md == null) return new Set<string>();

@@ -65,7 +65,7 @@ function EntrarInner() {
         <AnimatePresence mode="wait" initial={false}>
           {step === "email" ? (
             <motion.form key="email" onSubmit={send} initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={soft}>
-              <h1 className="font-display text-[34px] leading-[1.02] font-semibold">Entra en la peña</h1>
+              <h1 className="font-display text-[34px] leading-[1.02] font-semibold">Entra en Pachanga</h1>
               <p className="mt-2 text-sm text-muted">Te mandamos un código de 6 cifras a tu email. No hay contraseñas.</p>
               <label className="block mt-8 text-sm font-medium text-muted" htmlFor="email">Tu email</label>
               <input id="email" type={process.env.NODE_ENV === "production" ? "email" : "text"} inputMode="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="tu@email.com" className="mt-2 w-full h-12 rounded-xl bg-black/20 ring-1 ring-inset ring-white/10 px-4 text-[16px] outline-none placeholder:text-faint focus:ring-2 focus:ring-accent/70 transition" />

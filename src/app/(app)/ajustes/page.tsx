@@ -115,7 +115,7 @@ export default function Ajustes() {
       <button onClick={replayTour} className="glass rounded-[20px] p-5 flex items-center gap-3 text-left">
         <span className="flex-1">
           <span className="block font-medium">Cómo funciona Pachanga</span>
-          <span className="block text-sm text-muted">Repasa el tutorial: fases, plantilla, cartas y peña.</span>
+          <span className="block text-sm text-muted">Repasa el tutorial: fases, plantilla, cartas y clasificación.</span>
         </span>
         <IconChevron className="size-4 text-faint" />
       </button>

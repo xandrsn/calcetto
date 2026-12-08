@@ -15,7 +15,7 @@ const NAV = [
   { href: "/plantilla", label: "Plantilla", icon: IconPitch },
   { href: "/jornada", label: "Jornada", icon: IconCalendar },
   { href: "/cartas", label: "Cartas", icon: IconCards },
-  { href: "/clasificacion", label: "Peña", icon: IconTrophy },
+  { href: "/clasificacion", label: "Clasificación", icon: IconTrophy },
 ];
 
 const active = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));

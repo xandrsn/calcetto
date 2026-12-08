@@ -52,7 +52,7 @@ function SeasonBars({ series, value, onPick }: { series: History["series"]; valu
       </div>
       <p className="mt-2 flex items-center gap-4 text-xs text-muted">
         <span className="flex items-center gap-1.5"><span className="size-2 rounded-sm bg-gold/70" />Mejor jornada</span>
-        <span className="flex items-center gap-1.5"><span className="w-3 h-[2px] bg-fg/50" />Media de la peña</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-[2px] bg-fg/50" />Media de la liga</span>
       </p>
     </div>
   );
@@ -131,7 +131,7 @@ function HistorialInner() {
               aria-pressed={m.id === h.user}
               className={clsx(
                 "shrink-0 h-9 px-3.5 rounded-full text-sm font-semibold transition-colors duration-200",
-                m.id === h.user ? "bg-fg text-bg" : "bg-black/15 ring-1 ring-inset ring-white/[0.07] text-muted hover:text-fg",
+                m.id === h.user ? "bg-accent text-accent-ink" : "bg-black/15 ring-1 ring-inset ring-white/[0.07] text-muted hover:text-fg",
               )}
             >
               {m.id === meId ? "Yo" : m.username}
@@ -148,7 +148,7 @@ function HistorialInner() {
             <SeasonBars series={h.series} value={md.number} onPick={setN} />
           </Glass>
 
-          <MatchdayStrip list={h.matchdays} value={md.number} current={null} onChange={setN} layoutId="hist-strip" />
+          <MatchdayStrip list={h.matchdays} dates={h.dates} value={md.number} current={null} onChange={setN} layoutId="hist-strip" />
 
           <Glass className="p-5">
             <div className="flex items-end justify-between gap-4">
@@ -246,7 +246,7 @@ function HistorialInner() {
                   return (
                     <div key={b.id} className="flex items-center gap-3 py-3 border-t border-line first:border-0">
                       <span className="flex-1 min-w-0">
-                        <span className="block text-xs text-muted">{f ? `${short(f.homeId)}–${short(f.awayId)}` : ""}{b.official ? "" : " · De la peña"}</span>
+                        <span className="block text-xs text-muted">{f ? `${short(f.homeId)}–${short(f.awayId)}` : ""}{b.official ? "" : " · De la liga"}</span>
                         <span className="block text-sm font-medium mt-0.5">{b.question}</span>
                         <span className="block text-xs text-muted mt-0.5">
                           Dijo <span className="text-fg font-semibold">{b.pick}</span>
@@ -289,7 +289,7 @@ function HistorialInner() {
           )}
 
           <section>
-            <SectionTitle>La jornada en la peña</SectionTitle>
+            <SectionTitle>Clasificación de la jornada</SectionTitle>
             <Glass className="px-4 py-1.5">
               {md.week.map((w, i) => (
                 <button

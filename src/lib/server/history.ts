@@ -2,7 +2,7 @@ import { and, eq, inArray, or } from "drizzle-orm";
 import type { DB } from "@/lib/db";
 import { schema as S } from "@/lib/db";
 import { betPayouts } from "@/lib/game/engine";
-import { GameError } from "./game";
+import { chronological, GameError } from "./game";
 
 const sign = (h: number, a: number) => (h > a ? "1" : h < a ? "2" : "X");
 
@@ -19,7 +19,10 @@ export async function historyView(db: DB, viewer: { id: string; leagueId: string
   if (!ids.includes(uid)) throw new GameError("not_found", 404);
 
   const allScores = ids.length ? await db.select().from(S.matchdayScores).where(inArray(S.matchdayScores.userId, ids)) : [];
-  const scored = [...new Set(allScores.map((s) => s.matchday))].sort((a, b) => a - b);
+  const has = new Set(allScores.map((s) => s.matchday));
+  const mdRows = chronological((await db.select().from(S.matchdays)).filter((m) => has.has(m.number)));
+  const scored = mdRows.map((m) => m.number);
+  const dates = Object.fromEntries(mdRows.map((m) => [m.number, m.windowStart]));
   const md = n && scored.includes(n) ? n : (scored.at(-1) ?? null);
 
   // Season line: this manager's points and the league average, matchday by matchday.
@@ -28,14 +31,15 @@ export async function historyView(db: DB, viewer: { id: string; leagueId: string
     const mine = row.find((s) => s.userId === uid);
     return { matchday: m, total: mine?.total ?? 0, avg: row.length ? row.reduce((a, s) => a + s.total, 0) / row.length : 0 };
   });
-  const base = { members, user: uid, matchdays: scored, series };
+  const base = { members, user: uid, matchdays: scored, dates, series };
   if (md == null) return { ...base, matchday: null };
 
   const week = allScores.filter((s) => s.matchday === md).sort((a, b) => b.total - a.total);
   const score = week.find((s) => s.userId === uid) ?? null;
   // Standing after this matchday, counting every matchday up to it.
   const upTo = new Map<string, number>();
-  for (const s of allScores) if (s.matchday <= md) upTo.set(s.userId, (upTo.get(s.userId) ?? 0) + s.total);
+  const until = new Set(scored.slice(0, scored.indexOf(md) + 1));
+  for (const s of allScores) if (until.has(s.matchday)) upTo.set(s.userId, (upTo.get(s.userId) ?? 0) + s.total);
   const table = [...upTo].sort((a, b) => b[1] - a[1]);
 
   const fixtures = await db.select().from(S.fixtures).where(eq(S.fixtures.matchday, md));

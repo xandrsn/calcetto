@@ -168,7 +168,7 @@ export async function simulateSeason(db: DB) {
     console.log(`J${m.number} played`);
   }
 
-  // The open matchday: its official questions and a couple from the peña.
+  // The open matchday: its official questions and a couple from the players.
   const next = mds.find((m) => !m.lockedAt && m.lockAt && m.lockAt > now);
   if (next) {
     await publishOfficialBets(db, next.number);

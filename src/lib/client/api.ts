@@ -32,7 +32,7 @@ const MESSAGES: Record<string, string> = {
   custom_closed: "Esta jornada ya no admite preguntas nuevas.",
   custom_too_late: "Las preguntas se crean como mínimo 48 h antes de que empiece la jornada.",
   custom_one_each: "Ya has hecho tu pregunta de esta jornada.",
-  custom_full: "La peña ya tiene el máximo de preguntas en esta jornada.",
+  custom_full: "La liga ya tiene el máximo de preguntas en esta jornada.",
   custom_duplicate: "Ya hay una pregunta igual sobre ese partido.",
   bet_settled: "Esa pregunta ya está resuelta.",
   no_bet: "Esa pregunta ya no existe.",

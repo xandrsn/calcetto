@@ -102,7 +102,7 @@ export default function Home() {
           <SectionTitle action={<Link href="/historial" className="text-sm text-muted hover:text-fg transition-colors">Historial</Link>}>Tu temporada</SectionTitle>
           <div className="flex items-baseline gap-2">
             <span className="font-display text-[56px] leading-none font-semibold tabular">{pos || "–"}</span>
-            <span className="text-muted">{pos ? `de ${state.standings.length} en la peña` : allTied ? "todos empatados" : ""}</span>
+            <span className="text-muted">{pos ? `de ${state.standings.length} en la liga` : allTied ? "todos empatados" : ""}</span>
           </div>
           <p className="mt-1 text-sm text-muted tabular">{fmtPts(me?.total ?? 0)} puntos</p>
           <Sparkline values={[...state.history].reverse().map((h) => h.total)} />
@@ -113,7 +113,7 @@ export default function Home() {
       </div>
 
       <section>
-        <SectionTitle action={<Link href="/clasificacion" className="text-sm text-muted hover:text-fg transition-colors">Ver entera</Link>}>La peña</SectionTitle>
+        <SectionTitle action={<Link href="/clasificacion" className="text-sm text-muted hover:text-fg transition-colors">Ver entera</Link>}>Clasificación</SectionTitle>
         <div className="ruled py-1">
           <ol>
             {state.standings.slice(0, 5).map((s) => {

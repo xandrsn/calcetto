@@ -21,7 +21,7 @@ const CREATE_REASON: Record<string, string> = {
   custom_closed: "Esta jornada ya no admite preguntas nuevas.",
   custom_too_late: "Las preguntas se crean como mínimo 48 h antes de que empiece la jornada.",
   custom_one_each: "Ya has hecho tu pregunta de esta jornada.",
-  custom_full: "La peña ya tiene el máximo de preguntas en esta jornada.",
+  custom_full: "La liga ya tiene el máximo de preguntas en esta jornada.",
 };
 
 function JornadaInner() {
@@ -95,7 +95,7 @@ function JornadaInner() {
         <h1 className="font-display text-[36px] sm:text-[42px] leading-[1.02] font-semibold mt-1">Jornada {md.number}</h1>
       </div>
 
-      <MatchdayStrip list={md.matchdays} value={md.number} current={md.current} onChange={(v) => setN(v)} />
+      <MatchdayStrip list={md.matchdays} dates={md.dates} value={md.number} current={md.current} onChange={(v) => setN(v)} />
 
       <Segmented
         layoutId="jornada-tab"
@@ -150,7 +150,7 @@ function JornadaInner() {
           <section>
             <div className="flex items-end justify-between gap-3 mb-2">
               <div>
-                <h2 className="font-display text-xl font-semibold">De la peña</h2>
+                <h2 className="font-display text-xl font-semibold">De los jugadores</h2>
                 <p className="text-sm text-muted mt-0.5">
                   {md.create.count} de {md.create.cap} preguntas · una por persona y jornada
                 </p>

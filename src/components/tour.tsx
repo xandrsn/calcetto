@@ -29,7 +29,7 @@ const STEPS: Step[] = [
   {
     href: "/",
     kicker: "Bienvenido a Pachanga",
-    title: "Un fantasy de LaLiga para tu peña.",
+    title: "Un fantasy de LaLiga con tus amigos.",
     body: (
       <>
         <p>Cada jornada tiene cuatro fases. Te lo enseñamos en un minuto.</p>
@@ -65,7 +65,7 @@ const STEPS: Step[] = [
     title: "Quiniela y apuestas.",
     body: (
       <p>
-        Quiniela: {QUINIELA_CORRECT} puntos por acierto y {QUINIELA_PLENO} extra si haces pleno. Apuestas: preguntas sobre los cinco partidos gordos, y cada uno de la peña puede
+        Quiniela: {QUINIELA_CORRECT} puntos por acierto y {QUINIELA_PLENO} extra si haces pleno. Apuestas: preguntas sobre los cinco partidos gordos, y cada jugador de la liga puede
         añadir la suya. Quien acierta se lleva los puntos de quien falla.
       </p>
     ),
@@ -94,14 +94,14 @@ const STEPS: Step[] = [
     spot: "/clasificacion",
     icon: IconTrophy,
     kicker: "4 · Puntos",
-    title: "La Peña: quién va primero.",
+    title: "Clasificación: quién va primero.",
     body: <p>Cuando acaban los partidos se reparten los puntos de equipo, quiniela, apuestas y cartas. Aquí está la clasificación, y desde aquí invitas a tus amigos.</p>,
   },
   {
     href: "/",
     spot: "chat",
     icon: IconChat,
-    kicker: "La peña",
+    kicker: "Chat",
     title: "Y el chat, para picarse.",
     body: <p>Escribe @nombre para avisar a alguien. En Actividad verás qué cartas se juegan y quién gana cada jornada.</p>,
   },

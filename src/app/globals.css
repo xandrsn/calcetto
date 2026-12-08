@@ -101,11 +101,11 @@ body {
   }
 }
 
-/* Headlines: sentence case, tight, a little wide. Never all-caps. */
+/* Headlines: Archivo, semi-condensed like a match programme. Sentence case, never all-caps. */
 .font-display {
   font-family: var(--font-display), var(--font-body), sans-serif;
-  font-variation-settings: "wdth" 92;
-  letter-spacing: -0.025em;
+  font-stretch: 87.5%;
+  letter-spacing: -0.015em;
 }
 
 h1.font-display {
