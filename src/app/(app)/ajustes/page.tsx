@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { IconChevron } from "@/components/icons";
 
 import clsx from "clsx";
@@ -101,16 +100,6 @@ export default function Ajustes() {
           );
         })}
       </Glass>
-
-      {me.isAdmin && (
-        <Link href="/admin" className="lg:hidden glass rounded-[20px] p-5 flex items-center gap-3">
-          <span className="flex-1">
-            <span className="block font-medium">Administración</span>
-            <span className="block text-sm text-muted">Calendario, estadísticas, apuestas y sincronizar.</span>
-          </span>
-          <IconChevron className="size-4 text-faint" />
-        </Link>
-      )}
 
       <button onClick={replayTour} className="glass rounded-[20px] p-5 flex items-center gap-3 text-left">
         <span className="flex-1">

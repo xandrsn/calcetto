@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { motion } from "motion/react";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/client/api";
 import { useStore } from "@/lib/client/store";
 import type { FeedBet, MatchdayFeed } from "@/lib/client/types";
@@ -24,28 +24,64 @@ const CREATE_REASON: Record<string, string> = {
   custom_full: "La liga ya tiene el máximo de preguntas en esta jornada.",
 };
 
+// Feeds already seen this session, so going back to a matchday is instant.
+const memo: Record<string, MatchdayFeed> = {};
+const keyOf = (n: number | null) => (n == null ? "cur" : String(n));
+// Bumped on every tap. A response for a request sent before the latest tap is
+// stale (it doesn't include it) and is dropped, so a pick never blinks off and on.
+let edits = 0;
+
 function JornadaInner() {
   const params = useSearchParams();
   const { teams, refresh, toast } = useStore();
   const [tab, setTab] = useState<"quiniela" | "apuestas">(params.get("t") === "apuestas" ? "apuestas" : "quiniela");
   const [n, setN] = useState<number | null>(params.get("j") ? Number(params.get("j")) : null);
-  const [feed, setFeed] = useState<MatchdayFeed | null>(null);
+  const [feeds, setFeeds] = useState<Record<string, MatchdayFeed>>(() => ({ ...memo }));
+  const [prev, setPrev] = useState<MatchdayFeed | null>(null);
   const [creating, setCreating] = useState(false);
 
+  const store = useCallback((key: string, f: MatchdayFeed) => {
+    memo[key] = memo[String(f.number)] = f;
+    setFeeds((s) => ({ ...s, [key]: f, [String(f.number)]: f }));
+  }, []);
+  const fetchFeed = useCallback((num: number | null) => api<MatchdayFeed>(`/api/matchday${num ? `?n=${num}` : ""}`), []);
+  // Always revalidate the one on screen; warm its neighbours so the arrows feel instant.
   const load = useCallback(
     (num: number | null) =>
-      api<MatchdayFeed>(`/api/matchday${num ? `?n=${num}` : ""}`)
-        .then(setFeed)
-        .catch(() => {}),
-    [],
+      ((seen) =>
+        fetchFeed(num).then((f) => {
+          if (seen !== edits) return;
+          store(keyOf(num), f);
+          const i = f.matchdays.indexOf(f.number);
+          for (const m of [f.matchdays[i - 1], f.matchdays[i + 1]]) {
+            if (m != null && !memo[String(m)]) fetchFeed(m).then((g) => store(String(m), g)).catch(() => {});
+          }
+        }))(edits).catch(() => {}),
+    [fetchFeed, store],
   );
   useEffect(() => {
     load(n);
   }, [n, load]);
 
+  const ready = feeds[keyOf(n)];
+  const feed = ready ?? prev;
   if (!feed) return <Skeleton className="h-[70dvh]" />;
   const md = feed;
   const view = n ?? md.number;
+  const loading = !ready;
+  const go = (v: number) => {
+    if (v === view) return;
+    setPrev(md);
+    setN(v);
+  };
+  const setFeed = (fn: (f: MatchdayFeed) => MatchdayFeed) => {
+    edits++;
+    setFeeds((s) => {
+      const out = { ...s };
+      for (const k of Object.keys(out)) if (out[k].number === md.number) out[k] = memo[k] = fn(out[k]);
+      return out;
+    });
+  };
   if (!md.fixtures.length) return <Empty title="Sin partidos">Esta jornada no tiene partidos todavía.</Empty>;
 
   const days = groupByDay(md.fixtures);
@@ -56,7 +92,7 @@ function JornadaInner() {
 
   // Optimistic: show the pick now, then reload the counts.
   async function pick(f: Fx, sign: string) {
-    setFeed((s) => s && { ...s, quiniela: { ...s.quiniela, [f.id]: sign } });
+    setFeed((s) => ({ ...s, quiniela: { ...s.quiniela, [f.id]: sign } }));
     try {
       await api("/api/quiniela", { body: { fixtureId: f.id, sign } });
       refresh().catch(() => {});
@@ -66,7 +102,7 @@ function JornadaInner() {
     }
   }
   async function bet(b: FeedBet, option: string) {
-    setFeed((s) => s && { ...s, bets: s.bets.map((x) => (x.id === b.id ? { ...x, mine: option } : x)) });
+    setFeed((s) => ({ ...s, bets: s.bets.map((x) => (x.id === b.id ? { ...x, mine: option } : x)) }));
     try {
       await api("/api/bets", { body: { betId: b.id, option } });
       load(view);
@@ -92,10 +128,19 @@ function JornadaInner() {
     <Page className="flex flex-col gap-4">
       <div>
         <p className="text-sm text-muted">{status}</p>
-        <h1 className="font-display text-[36px] sm:text-[42px] leading-[1.02] font-semibold mt-1">Jornada {md.number}</h1>
+        <h1 className="font-display text-[36px] sm:text-[42px] leading-[1.02] font-semibold mt-1 tabular">Jornada {view}</h1>
       </div>
 
-      <MatchdayStrip list={md.matchdays} dates={md.dates} value={md.number} current={md.current} onChange={(v) => setN(v)} />
+      <MatchdayStrip list={md.matchdays} dates={md.dates} value={view} current={md.current} onChange={go} />
+
+      <motion.div
+        key={md.number}
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: loading ? 0.45 : 1, y: 0 }}
+        transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+        className={clsx("flex flex-col gap-4", loading && "pointer-events-none")}
+        aria-busy={loading}
+      >
 
       <Segmented
         layoutId="jornada-tab"
@@ -167,7 +212,7 @@ function JornadaInner() {
                 {md.create.block === "custom_too_late" && md.matchdays.includes(md.number + 1) && (
                   <>
                     {" "}
-                    <button className="underline underline-offset-2 text-fg" onClick={() => setN(md.number + 1)}>
+                    <button className="underline underline-offset-2 text-fg" onClick={() => go(md.number + 1)}>
                       Pregunta para la jornada {md.number + 1}
                     </button>
                   </>
@@ -186,6 +231,7 @@ function JornadaInner() {
           </section>
         </>
       )}
+      </motion.div>
 
       <QuestionBuilder
         open={creating}

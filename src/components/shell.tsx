@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { useStore } from "@/lib/client/store";
 import { Countdown, spring, useNow } from "./ui";
-import { IconAdmin, IconCalendar, IconCards, IconChat, IconHome, IconPitch, IconSettings, IconTrophy } from "./icons";
+import { IconCalendar, IconCards, IconChat, IconHome, IconPitch, IconSettings, IconTrophy } from "./icons";
 import { ChatPanel, useChatUnread } from "./chat";
 import { Tour } from "./tour";
 
@@ -111,7 +111,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const { state } = useStore();
   const me = state?.me;
   const unread = useChatUnread();
-  const nav = [...NAV, ...(me?.isAdmin ? [{ href: "/admin", label: "Admin", icon: IconAdmin }] : [])];
+  const nav = NAV;
   return (
     <div className="min-h-dvh">
       <Toasts />

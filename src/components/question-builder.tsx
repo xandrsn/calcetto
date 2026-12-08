@@ -1,16 +1,19 @@
 "use client";
 
 import clsx from "clsx";
+import { motion } from "motion/react";
 import { useState } from "react";
 import { api } from "@/lib/client/api";
 import { useStore } from "@/lib/client/store";
 import type { MatchdayFeed } from "@/lib/client/types";
 import { fmtDay, fmtDayLong } from "@/lib/client/format";
 import { QUESTIONS, questionText, type QSpec } from "@/lib/game/bets";
-import { Button, Segmented, Sheet, useNow } from "./ui";
+import { Button, Segmented, Sheet, spring, useNow } from "./ui";
 import { Crest, PlayerAvatar } from "./player";
 
 type About = "player" | "team" | "match";
+const when = (d?: string | null) =>
+  d ? new Date(d).toLocaleString("es-ES", { weekday: "short", hour: "2-digit", minute: "2-digit" }).replace(".", "").replace(",", "") : "Sin hora";
 type T = QSpec["t"];
 const KINDS = (about: About) => (Object.keys(QUESTIONS) as T[]).filter((t) => QUESTIONS[t].about === about);
 
@@ -98,21 +101,55 @@ export function QuestionBuilder({ open, onClose, md, onDone }: { open: boolean; 
     <Sheet open={open} onClose={onClose} title={`Pregunta · J${md.number}`} wide>
       <p className="text-sm text-muted -mt-1">Sí o no, sobre un partido de la jornada. Se resuelve sola con los datos del partido. Tienes una por jornada.</p>
 
-      <label className="block mt-4 text-sm font-medium" htmlFor="q-fx">
+      <p className="mt-4 text-sm font-medium" id="q-fx-label">
         Partido
-      </label>
-      <select
-        id="q-fx"
-        value={f?.id ?? ""}
-        onChange={(e) => reset({ fixture: e.target.value })}
-        className="mt-1.5 w-full h-11 rounded-xl bg-black/25 ring-1 ring-inset ring-white/10 px-3 text-[16px]"
-      >
-        {games.map((x) => (
-          <option key={x.id} value={x.id}>
-            {teams.get(x.homeId)?.name} – {teams.get(x.awayId)?.name} · {fmtDay(x.kickoff)}
-          </option>
-        ))}
-      </select>
+      </p>
+      {games.length <= 12 ? (
+        <div className="mt-1.5 grid grid-cols-3 sm:grid-cols-4 gap-1.5" role="radiogroup" aria-labelledby="q-fx-label">
+          {games.map((x) => {
+            const on = x.id === f?.id;
+            const h = teams.get(x.homeId), a = teams.get(x.awayId);
+            return (
+              <button
+                key={x.id}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                aria-label={`${h?.name} – ${a?.name}`}
+                onClick={() => reset({ fixture: x.id })}
+                className={clsx(
+                  "relative h-[64px] rounded-xl flex flex-col items-center justify-center gap-1 transition-colors duration-200",
+                  on ? "text-accent-ink" : "bg-black/15 ring-1 ring-inset ring-white/[0.07] text-muted hover:text-fg hover:bg-white/[0.04]",
+                )}
+              >
+                {on && <motion.span layoutId="q-fx-pill" transition={spring} className="absolute inset-0 rounded-xl bg-accent" />}
+                <span className="relative flex items-center gap-1.5">
+                  <Crest team={h} size={22} />
+                  <span className={clsx("text-[11px]", on ? "text-accent-ink/60" : "text-faint")}>–</span>
+                  <Crest team={a} size={22} />
+                </span>
+                <span className="relative text-[11px] font-semibold tabular leading-none">
+                  {h?.short} · {a?.short}
+                </span>
+                <span className={clsx("relative text-[10px] tabular leading-none", on ? "text-accent-ink/70" : "text-faint")}>{when(x.kickoff)}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <select
+          aria-labelledby="q-fx-label"
+          value={f?.id ?? ""}
+          onChange={(e) => reset({ fixture: e.target.value })}
+          className="mt-1.5 w-full h-11 rounded-xl bg-black/25 ring-1 ring-inset ring-white/10 px-3 text-[16px]"
+        >
+          {games.map((x) => (
+            <option key={x.id} value={x.id}>
+              {teams.get(x.homeId)?.name} – {teams.get(x.awayId)?.name} · {fmtDay(x.kickoff)}
+            </option>
+          ))}
+        </select>
+      )}
 
       <p className="mt-4 text-sm font-medium">Sobre</p>
       <Segmented

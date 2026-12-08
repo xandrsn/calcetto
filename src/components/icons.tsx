@@ -14,4 +14,3 @@ export const IconSearch = ({ className }: I) => (<svg viewBox="0 0 24 24" classN
 export const IconChevron = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><path d="M9 6l6 6-6 6" /></svg>);
 export const IconSend = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><path d="M5 12l14-7-5 15-2.5-6z" /></svg>);
 export const IconStar = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} fill="currentColor"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" /></svg>);
-export const IconAdmin = ({ className }: I) => (<svg viewBox="0 0 24 24" className={className} {...P}><path d="M4 6h16M4 12h10M4 18h7" /><circle cx="18" cy="15" r="3" /></svg>);

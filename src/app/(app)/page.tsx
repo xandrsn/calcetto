@@ -8,6 +8,7 @@ import { countdownWords, fmtDay, fmtDayLong, fmtPts, fmtTime, rankIn, signed } f
 import { Glass, Page, SectionTitle, Skeleton, spring, useNow } from "@/components/ui";
 import { Crest } from "@/components/player";
 import { IconChevron } from "@/components/icons";
+import { CUSTOM_LEAD_MS } from "@/lib/game/bets";
 
 const STEPS = [
   { key: "manage", label: "Alineaciones" },
@@ -16,7 +17,8 @@ const STEPS = [
   { key: "done", label: "Puntos" },
 ] as const;
 
-type Task = { label: string; value: string; done: boolean; href: string };
+// `extra`: nice to do, never nags. Hollow dashed ring, no gold, doesn't count as pending.
+type Task = { label: string; value: string; done: boolean; href: string; extra?: boolean };
 
 export default function Home() {
   const { state, teams } = useStore();
@@ -42,14 +44,19 @@ export default function Home() {
   const bDone = openBets.filter((b) => b.mine).length;
   const hand = state.cards.filter((c) => c.status === "hand" && c.matchday === e?.number).length;
 
+  const eFx = new Set(fx.map((f) => f.id));
+  const myQuestion = state.bets.some((b) => !b.official && b.createdBy === state.me?.id && eFx.has(b.fixtureId));
+  const canAsk = !!e?.lockAt && new Date(e.lockAt).getTime() - now > CUSTOM_LEAD_MS;
+
   const tasks: Task[] = [
     { label: "Plantilla", value: state.squad.length === 16 ? "Completa" : `${state.squad.length} de 16`, done: state.squad.length === 16, href: "/plantilla" },
     { label: "Capitán", value: capOk ? "Elegido" : "Sin elegir", done: capOk, href: "/plantilla" },
     ...(openFx.length ? [{ label: "Quiniela", value: `${qDone} de ${openFx.length}`, done: qDone === openFx.length, href: "/jornada" }] : []),
     ...(openBets.length ? [{ label: "Apuestas", value: `${bDone} de ${openBets.length}`, done: bDone === openBets.length, href: "/jornada?t=apuestas" }] : []),
+    ...(myQuestion || canAsk ? [{ label: "Tu pregunta a la liga", value: myQuestion ? "Hecha" : "Si te animas", done: myQuestion, href: "/jornada?t=apuestas", extra: true }] : []),
     ...(e?.phase === "cards" ? [{ label: "Cartas", value: hand ? `${hand} sin jugar` : "Jugadas", done: hand === 0, href: "/cartas" }] : []),
   ];
-  const pending = tasks.filter((t) => !t.done);
+  const pending = tasks.filter((t) => !t.done && !t.extra);
 
   // The headline says what matters now, in a sentence.
   let headline: React.ReactNode = "No hay ninguna jornada a la vista.";
@@ -84,13 +91,13 @@ export default function Home() {
                 <Link href={t.href} className="group flex items-center gap-3 py-3 border-t border-line first:border-0">
                   <motion.span
                     initial={false}
-                    animate={{ backgroundColor: t.done ? "var(--color-good)" : "rgba(0,0,0,0)", borderColor: t.done ? "var(--color-good)" : "rgba(243,241,231,0.28)" }}
-                    className="size-5 rounded-full grid place-items-center border-[1.5px] text-ink"
+                    animate={{ backgroundColor: t.done ? "var(--color-good)" : "rgba(0,0,0,0)", borderColor: t.done ? "var(--color-good)" : t.extra ? "rgba(243,241,231,0.22)" : "rgba(243,241,231,0.28)" }}
+                    className={clsx("size-5 rounded-full grid place-items-center border-[1.5px] text-ink", t.extra && !t.done && "border-dashed")}
                   >
                     {t.done && <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="3"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
                   </motion.span>
-                  <span className={clsx("flex-1", t.done && "text-muted")}>{t.label}</span>
-                  <span className={clsx("text-sm tabular", t.done ? "text-faint" : "text-gold font-semibold")}>{t.value}</span>
+                  <span className={clsx("flex-1", (t.done || t.extra) && "text-muted")}>{t.label}</span>
+                  <span className={clsx("text-sm tabular", t.done || t.extra ? "text-faint" : "text-gold font-semibold")}>{t.value}</span>
                   <IconChevron className="size-4 text-faint transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-fg" />
                 </Link>
               </li>

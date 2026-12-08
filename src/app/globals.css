@@ -19,7 +19,7 @@
   --color-bad: #e8483f;          /* red card: attacks, points lost */
   --color-info: #a9c4ee;         /* floodlight blue: card phase */
   --font-sans: var(--font-body);
-  --font-display: var(--font-display);
+  --font-display: var(--font-body);
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -101,11 +101,10 @@ body {
   }
 }
 
-/* Headlines: Archivo, semi-condensed like a match programme. Sentence case, never all-caps. */
+/* Headlines: same face as the body, tighter and heavier. Sentence case, never all-caps. */
 .font-display {
-  font-family: var(--font-display), var(--font-body), sans-serif;
-  font-stretch: 87.5%;
-  letter-spacing: -0.015em;
+  font-family: var(--font-body), system-ui, sans-serif;
+  letter-spacing: -0.022em;
 }
 
 h1.font-display {

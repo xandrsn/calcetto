@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { spring } from "./ui";
 
 const AROUND = 2;
@@ -38,11 +38,17 @@ export function MatchdayStrip({
         <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
       </button>
       <div className="flex-1 grid gap-1" style={{ gridTemplateColumns: `repeat(${shown.length}, minmax(0, 1fr))` }} role="tablist">
+        <AnimatePresence initial={false} mode="popLayout">
         {shown.map((m) => {
           const on = m === value;
           return (
-            <button
+            <motion.button
               key={m}
+              layout="position"
+              initial={{ opacity: 0, scale: 0.92 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.92 }}
+              transition={{ type: "spring", duration: 0.32, bounce: 0 }}
               role="tab"
               aria-selected={on}
               onClick={() => onChange(m)}
@@ -55,9 +61,10 @@ export function MatchdayStrip({
               <span className="relative text-sm font-semibold tabular">J{m}</span>
               {dates && <span className={clsx("relative mt-1 text-[10.5px] tabular", on ? "text-accent-ink/70" : "text-faint")}>{day(dates[m])}</span>}
               {m === current && !on && <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-gold" aria-label="Jornada actual" />}
-            </button>
+            </motion.button>
           );
         })}
+        </AnimatePresence>
       </div>
       <button type="button" className={arrow} onClick={() => step(1)} disabled={i >= list.length - 1} aria-label="Jornada siguiente">
         <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l7 7-7 7" /></svg>

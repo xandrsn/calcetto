@@ -1,8 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Schibsted_Grotesk } from "next/font/google";
+import { Schibsted_Grotesk } from "next/font/google";
 import "./globals.css";
 
-const display = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-display" });
 const body = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-body" });
 
 export const metadata: Metadata = {
@@ -20,7 +19,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" className={`${display.variable} ${body.variable} antialiased`}>
+    <html lang="es" className={`${body.variable} antialiased`}>
       <body>
         <div className="ambient" aria-hidden />
         {children}
