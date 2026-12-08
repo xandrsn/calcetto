@@ -514,6 +514,34 @@ async function announceScheduleChanges(db: DB, changes: ScheduleChange[], window
   });
 }
 
+// ── When is a tick worth it ─────────────────────────────────────────────────
+
+/**
+ * Cheap check for the hourly scheduler: something is in play or about to change.
+ * Matches started and not scored yet (incl. late ones), a matchday locked but
+ * not resolved, a lock / card deadline already passed, or a reminder due soon.
+ * Outside a matchday this is false and the hourly call returns straight away.
+ */
+export async function tickDue(db: DB, now = new Date()): Promise<string | null> {
+  const t = now.getTime();
+  const fx = await db
+    .select({ id: S.fixtures.id, kickoff: S.fixtures.kickoff, status: S.fixtures.status, statsIngestedAt: S.fixtures.statsIngestedAt })
+    .from(S.fixtures)
+    .where(and(isNotNull(S.fixtures.kickoff), lt(S.fixtures.kickoff, now)));
+  const pending = fx.filter(
+    (f) => f.kickoff!.getTime() > t - 4 * 24 * HOUR && f.status !== "postponed" && f.status !== "canceled" && !(f.status === "finished" && f.statsIngestedAt),
+  );
+  if (pending.length) return `${pending.length} partido(s) por puntuar`;
+  for (const m of await db.select().from(S.matchdays)) {
+    if (m.closedAt) continue;
+    if (m.lockedAt && !m.resolvedAt) return `J${m.number} por resolver`;
+    if (!m.lockedAt && m.lockAt && m.lockAt <= now) return `J${m.number} por cerrar`;
+    if (!m.packsDealtAt && m.cardsOpenAt && m.cardsOpenAt <= now) return `J${m.number} cartas`;
+    if (!m.lockedAt && m.cardsOpenAt && m.cardsOpenAt.getTime() - t < 12 * HOUR && m.cardsOpenAt.getTime() > t) return `J${m.number} recordatorio`;
+  }
+  return null;
+}
+
 // ── The tick ────────────────────────────────────────────────────────────────
 
 /**

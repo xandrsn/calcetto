@@ -2,7 +2,7 @@ import { eq, inArray } from "drizzle-orm";
 import type { DB } from "@/lib/db";
 import { schema } from "@/lib/db";
 import { DEFAULT_NOTIFY, type NotifyPrefs } from "@/lib/db/schema";
-import { appUrl, layout, sendMail, esc } from "./email";
+import { appUrl, layout, sendMail, esc, unsubHeaders, unsubUrl } from "./email";
 
 const { users, emailLog } = schema;
 
@@ -41,8 +41,9 @@ export async function notifyUsers(
     const res = await sendMail({
       to: u.email,
       subject: m.subject,
-      html: layout({ preheader: m.preheader, title: m.title, body: m.body, cta: m.cta }),
-      text: `${m.title}\n\n${m.body.replace(/<[^>]+>/g, "")}\n\n${m.cta?.href ?? appUrl()}`,
+      html: layout({ preheader: m.preheader, title: m.title, body: m.body, cta: m.cta, unsubscribe: unsubUrl(u.id) }),
+      text: `${m.title}\n\n${m.body.replace(/<[^>]+>/g, "")}\n\n${m.cta?.href ?? appUrl()}\n\n—\nElige qué avisos quieres: ${appUrl()}/ajustes\nDarte de baja de todos: ${unsubUrl(u.id)}`,
+      headers: unsubHeaders(u.id),
     });
     if (!res.ok) {
       await db.delete(emailLog).where(eq(emailLog.key, key)); // retry next tick

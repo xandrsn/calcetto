@@ -1,7 +1,7 @@
 name: tick
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "7 * * * *" # hourly; the app decides if there is anything to do
   workflow_dispatch:
 jobs:
   tick:
@@ -14,4 +14,4 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           if [ -z "$APP_URL" ]; then echo "APP_URL not set, skipping"; exit 0; fi
-          curl -fsS --max-time 300 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron"
+          curl -fsS --max-time 300 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron?due=1"

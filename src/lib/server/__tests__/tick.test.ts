@@ -12,7 +12,7 @@ vi.mock("../email", async (orig) => {
 });
 
 const { getDb, schema: S } = await import("@/lib/db");
-const { tick } = await import("../tick");
+const { tick, tickDue } = await import("../tick");
 const { recomputeWindows } = await import("../sync");
 
 const H = 3_600_000;
@@ -61,6 +61,13 @@ describe("matchday lifecycle (lock → resolve → late fixture)", () => {
     expect(m.cardsOpenAt?.getTime()).toBe(t0.getTime() - 6 * H);
   });
 
+  it("stays idle until the matchday gets close", async () => {
+    const db = await getDb();
+    expect(await tickDue(db, new Date(t0.getTime() - 20 * H))).toBeNull();
+    expect(await tickDue(db, new Date(t0.getTime() - 10 * H))).toMatch(/recordatorio/);
+    expect(await tickDue(db, new Date(t0.getTime() - 5 * H))).toMatch(/cartas/);
+  });
+
   it("deals packs, then locks and snapshots lineups", async () => {
     const db = await getDb();
     await tick(db, { now: new Date(t0.getTime() - 5 * H), skipSync: true });
@@ -99,6 +106,12 @@ describe("matchday lifecycle (lock → resolve → late fixture)", () => {
     // BTTS: 2-1 → "Sí"; nobody picked → 0 but the bet is resolved
     const [bet] = await db.select().from(S.bets);
     expect(bet.answer).toBe("Sí");
+  });
+
+  it("goes quiet after the main block and wakes up for the late fixture", async () => {
+    const db = await getDb();
+    expect(await tickDue(db, new Date(t0.getTime() + 5 * 24 * H))).toBeNull();
+    expect(await tickDue(db, new Date(t0.getTime() + 21 * 24 * H + 2 * H))).toMatch(/por puntuar/);
   });
 
   it("scores the late fixture against the frozen lineup and awards the pleno", async () => {
