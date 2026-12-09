@@ -112,16 +112,6 @@ function JornadaInner() {
       load(view);
     }
   }
-  async function voidBet(b: FeedBet) {
-    try {
-      await api("/api/bets", { body: { action: "void", betId: b.id } });
-      toast("Pregunta anulada");
-      load(view);
-    } catch (e) {
-      toast((e as Error).message, "error");
-    }
-  }
-
   const status = md.phase === "live" ? "En juego" : md.phase === "done" ? "Terminada" : md.current === md.number ? "Abierta" : md.number > (md.current ?? 0) ? "Próximamente" : "Cerrada";
 
   return (
@@ -184,7 +174,7 @@ function JornadaInner() {
             {official.length ? (
               <div className="ruled">
                 {official.map((b) => (
-                  <BetRow key={b.id} b={b} f={fxById.get(b.fixtureId)} teams={teams} onPick={(o) => bet(b, o)} onVoid={() => voidBet(b)} />
+                  <BetRow key={b.id} b={b} f={fxById.get(b.fixtureId)} teams={teams} onPick={(o) => bet(b, o)} />
                 ))}
               </div>
             ) : (
@@ -222,7 +212,7 @@ function JornadaInner() {
             {custom.length ? (
               <div className="ruled">
                 {custom.map((b) => (
-                  <BetRow key={b.id} b={b} f={fxById.get(b.fixtureId)} teams={teams} onPick={(o) => bet(b, o)} onVoid={() => voidBet(b)} />
+                  <BetRow key={b.id} b={b} f={fxById.get(b.fixtureId)} teams={teams} onPick={(o) => bet(b, o)} />
                 ))}
               </div>
             ) : (
@@ -317,7 +307,7 @@ function QuinielaRow({ f, mine, onPick }: { f: Fx; mine?: string; onPick: (s: st
   );
 }
 
-function BetRow({ b, f, teams, onPick, onVoid }: { b: FeedBet; f?: Fx; teams: TeamMap; onPick: (o: string) => void; onVoid: () => void }) {
+function BetRow({ b, f, teams, onPick }: { b: FeedBet; f?: Fx; teams: TeamMap; onPick: (o: string) => void }) {
   const total = Object.values(b.counts).reduce((x, y) => x + y, 0);
   // What this question paid me: winners split the losers' stakes (see betPayouts).
   const winners = b.answer ? (b.counts[b.answer] ?? 0) : 0;
@@ -360,11 +350,6 @@ function BetRow({ b, f, teams, onPick, onVoid }: { b: FeedBet; f?: Fx; teams: Te
           {b.answer ? ` · Resultado: ${b.answer}` : !b.pickOpen && !b.void ? " · Cerrada" : ""}
           {payout != null && <span className={clsx("ml-1.5 font-semibold tabular", payout > 0 ? "text-good" : payout < 0 ? "text-bad" : "text-muted")}>{payout > 0 ? `+${payout}` : payout < 0 ? `−${-payout}` : "±0"}</span>}
         </span>
-        {b.canVoid && (
-          <button onClick={onVoid} className="h-8 px-2 -mr-2 rounded-lg hover:text-fg hover:bg-white/[0.06]">
-            Anular
-          </button>
-        )}
       </div>
     </div>
   );

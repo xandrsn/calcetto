@@ -122,15 +122,6 @@ export async function pickBet(db: DB, user: SessionUser, betId: number, option: 
   await db.insert(S.betPicks).values({ userId: user.id, betId, option }).onConflictDoUpdate({ target: [S.betPicks.userId, S.betPicks.betId], set: { option } });
 }
 
-/** Void a community question (moderation): league admins for their league, app admins for any. */
-export async function voidQuestion(db: DB, user: SessionUser, betId: number) {
-  const [b] = await db.select().from(S.bets).where(eq(S.bets.id, betId));
-  if (!b || b.kind !== "custom" || !b.leagueId) throw new GameError("no_bet", 404);
-  if (!user.isAdmin && !(user.leagueAdmin && user.leagueId === b.leagueId)) throw new GameError("forbidden", 403);
-  if (b.resolvedAt) throw new GameError("bet_settled", 409);
-  await db.update(S.bets).set({ void: true, answer: null }).where(eq(S.bets.id, betId));
-}
-
 /** One matchday as the Jornada screen shows it: games, quiniela, every question. */
 export async function matchdayFeed(db: DB, user: SessionUser, number: number | null, now = new Date()) {
   const ctx = await matchdayContext(db, now);
@@ -164,7 +155,6 @@ export async function matchdayFeed(db: DB, user: SessionUser, number: number | n
     const f = fxById.get(fid);
     return !f || f.status !== "scheduled" || (!!f.kickoff && f.kickoff <= now);
   };
-  const isAdmin = user.isAdmin || user.leagueAdmin;
   // Old one-per-game auto bets: kept as history once their game has started,
   // hidden before that (the five official questions replace them).
   const visible = bets.filter((b) => b.official || b.leagueId || b.resolvedAt || started(b.fixtureId));
@@ -202,7 +192,6 @@ export async function matchdayFeed(db: DB, user: SessionUser, number: number | n
         mine: mine.find((p) => p.betId === b.id)?.option ?? null,
         counts: Object.fromEntries(counts.filter((c) => c.betId === b.id).map((c) => [c.option, c.n])),
         pickOpen: !b.void && !b.resolvedAt && !started(b.fixtureId),
-        canVoid: !!b.leagueId && isAdmin && !b.resolvedAt && !b.void,
       }))
       .sort((a, b) => Number(b.official) - Number(a.official) || (fxById.get(a.fixtureId)?.kickoff?.getTime() ?? 0) - (fxById.get(b.fixtureId)?.kickoff?.getTime() ?? 0) || a.id - b.id),
     create: {
