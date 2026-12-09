@@ -69,6 +69,15 @@ const list: CardDef[] = [
   { id: "iva", name: "IVA", description: "Hacienda somos todos: −3 puntos a un rival.", short: "−3", rarity: "common", category: "attack", target: "rival", weight: 18, maxPerPack: 2, flatPoints: 3 },
   { id: "recorte", name: "Recorte", description: "Recorte presupuestario: −4 puntos a un rival.", short: "−4", rarity: "uncommon", category: "attack", target: "rival", weight: 12, maxPerPack: 2, flatPoints: 4 },
   { id: "embargo", name: "Embargo", description: "Le embargan hasta las botas: −6 puntos a un rival.", short: "−6", rarity: "uncommon", category: "attack", target: "rival", weight: 10, maxPerPack: 2, flatPoints: 6 },
+  // Temporada 25/26, segunda tanda: se resuelven con la ficha real del partido.
+  { id: "porteria_cero", name: "Portería a cero", description: "Uno de tus jugadores ×2 si su equipo no encaja ningún gol (jugando 60 minutos o más).", short: "×2 sin encajar", rarity: "rare", category: "defense", target: "own", weight: 8, maxPerPack: 1 },
+  { id: "pase_de_la_muerte", name: "Pase de la muerte", description: "Uno de tus jugadores ×3 si da al menos una asistencia.", short: "×3 si asiste", rarity: "uncommon", category: "boost", target: "own", weight: 12, maxPerPack: 2 },
+  { id: "doblete", name: "Doblete", description: "Uno de tus jugadores ×5 si marca dos goles o más.", short: "×5 si marca 2", rarity: "epic", category: "boost", target: "own", weight: 4, maxPerPack: 1 },
+  { id: "gol_de_oro", name: "Gol de oro", description: "+6 puntos si uno de tus jugadores marca.", short: "+6 si marca", rarity: "uncommon", category: "boost", target: "own", weight: 12, maxPerPack: 2 },
+  { id: "aficion", name: "Afición en pie", description: "El estadio empuja: todo tu equipo +20%.", short: "+20%", rarity: "rare", category: "boost", target: "none", weight: 7, maxPerPack: 1 },
+  { id: "prorroga", name: "Prórroga", description: "Treinta minutos más de partido: +7 puntos.", short: "+7", rarity: "rare", category: "boost", target: "none", weight: 7, maxPerPack: 1, flatPoints: 7 },
+  { id: "fuera_de_juego", name: "Fuera de juego", description: "Por un tacón: un jugador rival rinde al 60%.", short: "−40%", rarity: "uncommon", category: "attack", target: "rivalPlayer", weight: 12, maxPerPack: 2 },
+  { id: "pelotazo", name: "Pelotazo", description: "Balón a la grada y a la cabeza: −5 puntos a un rival.", short: "−5", rarity: "uncommon", category: "attack", target: "rival", weight: 10, maxPerPack: 2, flatPoints: 5 },
 ];
 
 export const CARDS: Record<string, CardDef> = Object.fromEntries(list.map((c) => [c.id, c]));
@@ -77,7 +86,7 @@ export const CARD_LIST = list;
 /** Cards that hit a rival: subject to the 3-attacks-per-victim limit and captain immunity. */
 export const ATTACK_TYPES = new Set([
   "red_card", "yellow_card", "hacienda", "fiestero", "robo", "mordisco", "piscinazo",
-  "el_var", "la_grada_pita", "multa", "iva", "recorte", "embargo", "retirada",
+  "el_var", "la_grada_pita", "multa", "iva", "recorte", "embargo", "retirada", "fuera_de_juego", "pelotazo",
 ]);
 
 export const MAX_ATTACKS_PER_VICTIM = 3;

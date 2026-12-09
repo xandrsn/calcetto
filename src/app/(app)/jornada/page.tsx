@@ -185,7 +185,7 @@ function JornadaInner() {
           <section>
             <div className="flex items-end justify-between gap-3 mb-2">
               <div>
-                <h2 className="font-display text-xl font-semibold">De los jugadores</h2>
+                <h2 className="font-display text-xl font-semibold">De los entrenadores</h2>
                 <p className="text-sm text-muted mt-0.5">
                   {md.create.count} de {md.create.cap} preguntas · una por persona y jornada
                 </p>

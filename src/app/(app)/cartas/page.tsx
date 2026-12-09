@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
-import { MiniCard, PackOpening, TradingCard } from "@/components/trading-card";
+import { MiniCard, PackOpening, TradingCard, type CardPhoto } from "@/components/trading-card";
 import { api } from "@/lib/client/api";
 import { useStore } from "@/lib/client/store";
 import type { Card, Player } from "@/lib/client/types";
@@ -19,7 +19,7 @@ const DEV = process.env.NODE_ENV !== "production";
 const seenKey = (md?: number) => `pachanga:pack:${md ?? 0}`;
 
 export default function Cartas() {
-  const { state, players, mutate, toast } = useStore();
+  const { state, players, teams, mutate, toast } = useStore();
   const [sel, setSel] = useState<Card | null>(null);
   const [opening, setOpening] = useState<CardDef[] | null>(null);
   const [seenTick, setSeenTick] = useState(0);
@@ -146,6 +146,7 @@ export default function Cartas() {
             {played.map((c) => (
               <Glass key={c.id} className="p-3 flex items-center gap-3">
                 <span className="w-9 shrink-0">{CARDS[c.type] && <MiniCard def={CARDS[c.type]} />}</span>
+                {c.targetPlayerId && players.get(c.targetPlayerId) && <PlayerAvatar player={players.get(c.targetPlayerId)!} team={teams.get(players.get(c.targetPlayerId)!.teamId)} size={36} />}
                 <span className="flex-1 min-w-0">
                   <span className="block font-display text-lg font-semibold leading-tight">{CARDS[c.type]?.name}</span>
                   <span className="block text-sm text-muted truncate">
@@ -171,6 +172,12 @@ export default function Cartas() {
   );
 }
 
+/** The real player a card is aimed at, for the card's art window. */
+function cardPhoto(p: Player | undefined, teams: Map<string, { color?: string | null }>): CardPhoto | null {
+  if (!p?.photoUrl) return null;
+  return { url: p.photoUrl, name: p.shortName, teamColor: teams.get(p.teamId)?.color ?? null, credit: p.photoCredit };
+}
+
 function Outcome({ outcome }: { outcome: string | null }) {
   if (!outcome) return <Pill>Oculta hasta el cierre</Pill>;
   if (outcome === "applied") return <Pill tone="good">Aplicada</Pill>;
@@ -178,7 +185,7 @@ function Outcome({ outcome }: { outcome: string | null }) {
 }
 
 function PlaySheet({ card, onClose, onPlay }: { card: Card | null; onClose: () => void; onPlay: (c: Card, t: { userId?: string; playerId?: string }) => void }) {
-  const { state, players } = useStore();
+  const { state, players, teams } = useStore();
   const [rival, setRival] = useState<string | null>(null);
   const [rivalSquad, setRivalSquad] = useState<{ ids: string[]; captain: string | null } | null>(null);
   // Picking a target never plays the card: one last look first.
@@ -209,7 +216,7 @@ function PlaySheet({ card, onClose, onPlay }: { card: Card | null; onClose: () =
     <Sheet open={!!card} onClose={close}>
       {card && def && (
         <div className="pt-3 flex flex-col gap-4">
-          <motion.div layoutId={`card-${card.id}`} className="mx-auto w-full max-w-[300px]"><TradingCard def={def} size="lg" /></motion.div>
+          <motion.div layoutId={`card-${card.id}`} className="mx-auto w-full max-w-[300px]"><TradingCard def={def} size="lg" photo={cardPhoto(pending?.playerId ? players.get(pending.playerId) : undefined, teams)} /></motion.div>
           {def.target === "none" && <Button size="lg" onClick={() => onPlay(card, {})}>Jugar carta</Button>}
           {pending && (
             <Confirm

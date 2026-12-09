@@ -329,6 +329,73 @@ const MOTIFS: Record<string, M> = {
       <path {...S} strokeWidth={1.6} d="M30 32h4M30 42h4M30 52h4" />
     </>
   ),
+  porteria_cero: () => (
+    <>
+      <path {...S} d="M30 66V26h60v40" />
+      <path {...S} strokeWidth={1} opacity={0.45} d="M30 34h60M30 42h60M30 50h60M30 58h60M42 26v40M54 26v40M66 26v40M78 26v40" />
+      <text x="60" y="56" textAnchor="middle" fontSize="26" fontWeight="800" fill={GOLD}>0</text>
+    </>
+  ),
+  pase_de_la_muerte: () => (
+    <>
+      <circle cx="32" cy="58" r="5" fill="currentColor" />
+      <path {...S} strokeDasharray="3 5" d="M38 54C54 30 74 26 86 34" />
+      <path {...S} stroke={GOLD} d="M80 28l8 6-9 4" />
+      <path {...S} d="M92 46v20M86 52l6-6 6 6" />
+    </>
+  ),
+  doblete: () => (
+    <>
+      <path {...S} d="M28 64V30h64v34" />
+      <circle cx="50" cy="50" r="6" fill="currentColor" />
+      <circle cx="70" cy="44" r="6" fill={GOLD} />
+      <text x="60" y="24" textAnchor="middle" fontSize="9" fontWeight="800" fill={GOLD}>×2</text>
+    </>
+  ),
+  gol_de_oro: () => (
+    <>
+      <circle cx="60" cy="42" r="18" fill={GOLD} />
+      <path d="M60 30l7 5-3 8h-8l-3-8z" fill="#17191c" opacity="0.75" />
+      <path {...S} strokeWidth={1.6} opacity={0.7} d="M60 16v-6M84 24l5-4M36 24l-5-4M88 42h6M32 42h-6" />
+    </>
+  ),
+  aficion: () => (
+    <>
+      {[30, 44, 58, 72, 86].map((x, i) => (
+        <g key={x} transform={`translate(${x} ${i % 2 ? 50 : 54})`}>
+          <circle cx="0" cy="0" r="5" {...S} />
+          <path {...S} d="M-6 18v-8l-4-12M6 18v-8l4-12" />
+        </g>
+      ))}
+      <path {...S} stroke={GOLD} strokeWidth={1.6} d="M40 22l4-6M60 18v-7M80 22l-4-6" />
+    </>
+  ),
+  prorroga: () => (
+    <>
+      <circle {...S} cx="60" cy="44" r="22" />
+      <path {...S} d="M60 30v14h10" />
+      <path d="M60 44V22a22 22 0 0 1 19 33z" fill={GOLD} opacity="0.3" />
+      <text x="60" y="18" textAnchor="middle" fontSize="8" fontWeight="800" fill={GOLD}>+30&apos;</text>
+    </>
+  ),
+  fuera_de_juego: () => (
+    <>
+      <path {...S} stroke={GOLD} d="M64 10v68" strokeDasharray="4 3" />
+      <circle cx="56" cy="30" r="5" {...S} />
+      <path {...S} d="M56 36v16l-6 14M56 52l8 12" />
+      <path {...S} stroke={RED} d="M30 26v30M30 26h16l-4 6 4 6H30" />
+    </>
+  ),
+  pelotazo: () => (
+    <>
+      <circle cx="74" cy="26" r="9" {...S} />
+      <path {...S} strokeWidth={1.4} d="M70 22l4 3 4-3M74 25v6" />
+      <path {...S} strokeWidth={1.6} opacity={0.6} d="M64 32l-8 6M60 26l-10 2" />
+      <circle cx="46" cy="52" r="7" {...S} />
+      <path {...S} d="M36 76c2-10 6-14 10-14s8 4 10 14" />
+      <path {...S} stroke={RED} d="M50 40l3-5M42 40l-2-5M56 44l5-2" />
+    </>
+  ),
 };
 
 /** The art window: a little pitch with the card's motif. */

@@ -54,7 +54,7 @@ export function LeaguePanel() {
         </button>
       )}
 
-      <p className="mt-6 mb-1 text-sm font-semibold">{lg.members.length} {lg.members.length === 1 ? "mánager" : "mánagers"}</p>
+      <p className="mt-6 mb-1 text-sm font-semibold">{lg.members.length} {lg.members.length === 1 ? "entrenador" : "entrenadores"}</p>
       <ul>
         {lg.members.map((m) => (
           <li key={m.id} className="border-t border-line first:border-0">

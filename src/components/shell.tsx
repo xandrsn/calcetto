@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { useStore } from "@/lib/client/store";
 import { Countdown, spring, useNow } from "./ui";
-import { IconCalendar, IconCards, IconChat, IconHome, IconPitch, IconSettings, IconTrophy } from "./icons";
+import { IconCalendar, IconCards, IconChat, IconHome, IconPitch, IconSettings, IconShirt, IconTrophy } from "./icons";
 import { ChatPanel, useChatUnread } from "./chat";
 import { Tour } from "./tour";
 
@@ -111,7 +111,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const { state } = useStore();
   const me = state?.me;
   const unread = useChatUnread();
-  const nav = NAV;
+  // Desktop has room for Jugadores in the column; on phones it lives in the top bar.
+  const nav = [...NAV.slice(0, 2), { href: "/jugadores", label: "Jugadores", icon: IconShirt }, ...NAV.slice(2)];
   return (
     <div className="min-h-dvh">
       <Toasts />
@@ -145,6 +146,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <div className="flex items-center justify-between gap-2">
           <Link href="/"><Wordmark /></Link>
           <div className="flex items-center">
+            <Link href="/jugadores" aria-label="Jugadores" className={clsx("size-10 grid place-items-center rounded-full transition-colors", path === "/jugadores" ? "text-fg bg-white/[0.08]" : "text-muted hover:text-fg")}><IconShirt className="size-[22px]" /></Link>
             <Link href="/chat" aria-label="Chat" data-tour="chat" className={clsx("relative size-10 grid place-items-center rounded-full transition-colors", path === "/chat" ? "text-fg bg-white/[0.08]" : "text-muted hover:text-fg")}><IconChat className="size-[22px]" />{unread && path !== "/chat" && <span className="absolute top-2 right-2 size-2.5 rounded-full bg-fg ring-2 ring-[#17191c]" aria-label="Mensajes nuevos" />}</Link>
             <Link href="/ajustes" aria-label="Ajustes" className={clsx("size-10 grid place-items-center rounded-full transition-colors", path === "/ajustes" ? "text-fg bg-white/[0.08]" : "text-muted hover:text-fg")}><IconSettings className="size-[22px]" /></Link>
           </div>

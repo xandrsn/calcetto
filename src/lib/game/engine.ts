@@ -11,6 +11,8 @@
  *   quiniela / bets  separate helpers.
  */
 import { ATTACK_TYPES, CARDS, MAX_ATTACKS_PER_VICTIM } from "./cards";
+
+const GOLDEN_GOAL_BONUS = 6;
 import {
   CAPTAIN_MULT,
   ESTRENO_BONUS,
@@ -31,7 +33,8 @@ export type PlayedCard = {
   targetUserId: string | null;
   targetPlayerId: string | null;
 };
-export type StatLine = { points: number | null; goals: number };
+/** One player's line for the day. assists/conceded/minutes feed the conditional cards; missing = 0. */
+export type StatLine = { points: number | null; goals: number; assists?: number; conceded?: number; minutes?: number };
 
 export type CardOutcome = "applied" | "blocked:captain" | "blocked:limit" | "blocked:shield" | "blocked:retired";
 
@@ -69,7 +72,7 @@ export function validateCards(cards: PlayedCard[], lineups: Record<string, Lineu
   const shielded = (victim: string | null, pid: string | null) =>
     !!victim && !!pid && (shields.get(victim)?.has(pid) ?? false);
   for (const c of valid) {
-    if (["red_card", "mordisco", "yellow_card", "piscinazo", "el_var", "robo"].includes(c.type) && shielded(c.targetUserId, c.targetPlayerId)) {
+    if (["red_card", "mordisco", "yellow_card", "piscinazo", "el_var", "fuera_de_juego", "robo"].includes(c.type) && shielded(c.targetUserId, c.targetPlayerId)) {
       outcomes.set(c.id, "blocked:shield");
     }
   }
@@ -134,6 +137,7 @@ export function scorePlayers(
   const zero = setFor(["red_card", "mordisco"]);
   const half = setFor(["yellow_card", "piscinazo"]);
   const var75 = setFor(["el_var"]);
+  const offside = setFor(["fuera_de_juego"]);
 
   // First valid ROBO per (victim, player) wins.
   const robo = new Map<string, Map<string, string>>();
@@ -160,6 +164,11 @@ export function scorePlayers(
   const prima = ownTargets("prima");
   const alcoyano = ownTargets("alcoyano");
   const mano = ownTargets("mano_de_dios");
+  const cleanSheet = ownTargets("porteria_cero");
+  const killerPass = ownTargets("pase_de_la_muerte");
+  const brace = ownTargets("doblete");
+  const goldenGoal = ownTargets("gol_de_oro");
+  const line = (pid: string) => stats[pid] ?? { points: null, goals: 0 };
   const has = (type: string) => new Set(by(type).map((c) => c.userId));
   const catenaccio = has("catenaccio"), tiki = has("tiki_taka"), glove = has("golden_glove"),
     muralla = has("muralla"), zumosol = has("primo_zumosol"), cerrojazo = has("cerrojazo"),
@@ -168,6 +177,7 @@ export function scorePlayers(
   for (const c of cards) {
     if (c.type === "motivacion") globalMult.set(c.userId, (globalMult.get(c.userId) ?? 1) * 1.3);
     if (c.type === "vitamina") globalMult.set(c.userId, (globalMult.get(c.userId) ?? 1) * 1.15);
+    if (c.type === "aficion") globalMult.set(c.userId, (globalMult.get(c.userId) ?? 1) * 1.2);
   }
 
   const out: PlayerScore = { squad: {}, cards: {}, contributions: {}, notes: {} };
@@ -192,6 +202,7 @@ export function scorePlayers(
         /* keep the negative as is */
       } else if (zero.get(u)?.has(pid)) real = 0;
       else if (half.get(u)?.has(pid)) real = round2(real * 0.5);
+      else if (offside.get(u)?.has(pid)) real = round2(real * 0.6);
       else if (var75.get(u)?.has(pid)) real = round2(real * 0.75);
 
       const pop = ownershipPct(own[pid] ?? 1, total);
@@ -215,6 +226,13 @@ export function scorePlayers(
       if (mano.get(u)?.has(pid)) mult *= 3;
       if (hatTrick.get(u)?.has(pid) && goals(pid) > 0) mult *= 3;
       if (siuuu.get(u)?.has(pid) && goals(pid) > 0) mult *= 4;
+      if (cleanSheet.get(u)?.has(pid) && (line(pid).minutes ?? 0) >= 60 && (line(pid).conceded ?? 0) === 0) mult *= 2;
+      if (killerPass.get(u)?.has(pid) && (line(pid).assists ?? 0) > 0) mult *= 3;
+      if (brace.get(u)?.has(pid) && goals(pid) >= 2) mult *= 5;
+      if (goldenGoal.get(u)?.has(pid) && goals(pid) > 0) {
+        addCard(u, GOLDEN_GOAL_BONUS);
+        note(u, `Gol de oro: +${GOLDEN_GOAL_BONUS}`);
+      }
       if (estreno.get(u)?.has(pid) && (ctx.priorGoals[pid] ?? 0) === 0 && goals(pid) > 0) {
         addCard(u, ESTRENO_BONUS);
         note(u, `Estreno: +${ESTRENO_BONUS}`);
@@ -366,6 +384,7 @@ export function liveMultiplier(pid: string, position: string, userId: string, ca
       case "primo_zumosol": if (position === "DEF" || position === "GK") m *= 1.75; break;
       case "motivacion": m *= 1.3; break;
       case "vitamina": m *= 1.15; break;
+      case "aficion": m *= 1.2; break;
       case "francotirador": if (c.targetPlayerId === pid) m *= 2; break;
       case "prima": if (c.targetPlayerId === pid) m *= 1.5; break;
       case "alcoyano": if (c.targetPlayerId === pid) m *= 1.3; break;

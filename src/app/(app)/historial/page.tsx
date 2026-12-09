@@ -123,7 +123,7 @@ function HistorialInner() {
       </div>
 
       {h.members.length > 1 && (
-        <div className="-mx-4 sm:mx-0 px-4 sm:px-0 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Mánager">
+        <div className="-mx-4 sm:mx-0 px-4 sm:px-0 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Entrenador">
           {h.members.map((m) => (
             <button
               key={m.id}

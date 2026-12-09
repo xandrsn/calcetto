@@ -174,3 +174,32 @@ describe("misc", () => {
     expect(t.map((r) => r.team)).toEqual(["C", "A", "B"]);
   });
 });
+
+describe("second batch of cards", () => {
+  const box = {
+    ...stats,
+    g1: { points: 7, goals: 0, minutes: 90, conceded: 0 },
+    d1: { points: 6, goals: 0, minutes: 90, conceded: 2 },
+    m1: { points: 8, goals: 1, assists: 1, minutes: 90 },
+    f1: { points: 9, goals: 2, minutes: 90 },
+  };
+  const solo = (cards: PlayedCard[]) => scorePlayers({ ...ctx(cards), users: ["ana"], lineups: { ana: lineups.ana } }, box);
+  it("portería a cero pays only without goals against", () => {
+    expect(solo([card(1, "ana", "porteria_cero", null, "g1")]).contributions.ana.g1).toBe(14);
+    expect(solo([card(1, "ana", "porteria_cero", null, "d1")]).contributions.ana.d1).toBe(6);
+  });
+  it("pase de la muerte ×3 on an assist, doblete ×5 on two goals", () => {
+    expect(solo([card(1, "ana", "pase_de_la_muerte", null, "m1")]).contributions.ana.m1).toBe(24);
+    expect(solo([card(1, "ana", "doblete", null, "f1")]).contributions.ana.f1).toBe(9 * 5 * 3);
+    expect(solo([card(1, "ana", "doblete", null, "m1")]).contributions.ana.m1).toBe(8);
+  });
+  it("gol de oro adds a flat bonus, afición lifts everyone 20%", () => {
+    expect(solo([card(1, "ana", "gol_de_oro", null, "m1")]).cards.ana).toBe(6);
+    expect(solo([card(1, "ana", "aficion")]).contributions.ana.g1).toBeCloseTo(8.4, 2);
+  });
+  it("fuera de juego leaves a rival player at 60% and counts as an attack", () => {
+    const v = validateCards([card(1, "ben", "fuera_de_juego", "ana", "m1")], lineups);
+    expect(scorePlayers(ctx(v.valid), box).contributions.ana.m1).toBeCloseTo(4.8, 2);
+    expect(CARDS.pelotazo.flatPoints).toBe(5);
+  });
+});

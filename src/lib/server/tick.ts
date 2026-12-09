@@ -68,7 +68,13 @@ async function statsFor(db: DB, fixtureIds: string[]): Promise<Record<string, St
   for (const r of rs) {
     const pts = r.pointsOverride ?? r.points;
     const prev = out[r.playerId];
-    out[r.playerId] = { points: prev?.points != null && pts != null ? prev.points + pts : (pts ?? prev?.points ?? null), goals: (prev?.goals ?? 0) + r.goals };
+    out[r.playerId] = {
+      points: prev?.points != null && pts != null ? prev.points + pts : (pts ?? prev?.points ?? null),
+      goals: (prev?.goals ?? 0) + r.goals,
+      assists: (prev?.assists ?? 0) + r.assists,
+      conceded: (prev?.conceded ?? 0) + r.conceded,
+      minutes: (prev?.minutes ?? 0) + r.minutes,
+    };
   }
   return out;
 }

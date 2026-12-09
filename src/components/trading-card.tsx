@@ -60,43 +60,127 @@ function Tilt({ enabled = true, className, children }: { enabled?: boolean; clas
   );
 }
 
-export function TradingCard({ def, size = "sm", interactive = true, className }: { def: CardDef; size?: "sm" | "lg"; interactive?: boolean; className?: string }) {
+/** Each category has its "energy": a tint for the card body and a round type badge. */
+const ENERGY: Record<string, { body: string; badge: string; ink: string; glyph: React.ReactNode }> = {
+  attack: {
+    body: "linear-gradient(170deg, #3a2221 0%, #241a1a 45%, #1b1a1c 100%)",
+    badge: "radial-gradient(circle at 35% 30%, #ff8a7e, #d9362c 70%)",
+    ink: "#ff968e",
+    glyph: <path d="M12 3c1 4 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z" fill="currentColor" />,
+  },
+  defense: {
+    body: "linear-gradient(170deg, #1e2a36 0%, #19212a 45%, #1a1c20 100%)",
+    badge: "radial-gradient(circle at 35% 30%, #9cc8f0, #2f6da8 70%)",
+    ink: "#a9cdf0",
+    glyph: <path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" fill="currentColor" />,
+  },
+  boost: {
+    body: "linear-gradient(170deg, #2c2a1c 0%, #22211a 45%, #1b1c1d 100%)",
+    badge: "radial-gradient(circle at 35% 30%, #ffe38a, #c9971a 70%)",
+    ink: "#f2d47a",
+    glyph: <path d="M13 2L5 14h6l-1 8 8-12h-6z" fill="currentColor" />,
+  },
+  utility: {
+    body: "linear-gradient(170deg, #27223a 0%, #1f1c2a 45%, #1b1b1f 100%)",
+    badge: "radial-gradient(circle at 35% 30%, #cdb8ff, #6c4fc4 70%)",
+    ink: "#cbbaf5",
+    glyph: <path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z" fill="currentColor" />,
+  },
+};
+const TARGET_LABEL: Record<string, string> = { none: "Tu equipo", own: "Uno de tus jugadores", rival: "Un entrenador rival", rivalPlayer: "Un jugador rival" };
+/** Set symbol by rarity, bottom right like the real thing. */
+const RARITY_MARK: Record<CardRarity, string> = { common: "●", uncommon: "◆", rare: "★", epic: "★★", legendary: "★★★" };
+
+export type CardPhoto = { url: string; name: string; teamColor?: string | null; credit?: string | null };
+
+function Badge({ category, size }: { category: string; size: number }) {
+  const e = ENERGY[category] ?? ENERGY.boost;
+  return (
+    <span className="grid place-items-center rounded-full shrink-0 shadow-[inset_0_-2px_3px_rgb(0_0_0/0.35),0_1px_2px_rgb(0_0_0/0.5)] text-white/95" style={{ width: size, height: size, background: e.badge }}>
+      <svg viewBox="0 0 24 24" style={{ width: size * 0.62, height: size * 0.62 }} aria-hidden>{e.glyph}</svg>
+    </span>
+  );
+}
+
+/**
+ * A playing card in the Pokémon layout: name and power on top, the art in a
+ * gilt window, a species-style strip, the effect box, then the set line.
+ * `photo` swaps the chalk art for the real player the card is aimed at.
+ */
+export function TradingCard({ def, size = "sm", interactive = true, className, photo }: { def: CardDef; size?: "sm" | "lg"; interactive?: boolean; className?: string; photo?: CardPhoto | null }) {
   const sm = size === "sm";
   const attack = def.category === "attack";
   const holo = RARITY_RANK[def.rarity] >= 2;
   const full = RARITY_RANK[def.rarity] >= 3;
   const num = String(NUMBER.get(def.id) ?? 0).padStart(2, "0");
+  const e = ENERGY[def.category] ?? ENERGY.boost;
+  // Short powers sit up top like HP; long ones ("×3 si marca") are stamped on the art.
+  const topPower = !sm && def.short.length <= 6;
   return (
     <div className={clsx("[perspective:900px]", className)}>
-      <Tilt enabled={interactive} className={clsx("relative aspect-[5/7] w-full select-none", sm ? "rounded-[14px] p-[4px]" : "rounded-[20px] p-[6px]")}>
-        {/* frame material */}
+      <Tilt enabled={interactive} className={clsx("relative aspect-[5/7] w-full select-none", sm ? "rounded-[14px] p-[5px]" : "rounded-[20px] p-[8px]")}>
+        {/* frame material = rarity */}
         <div className="absolute inset-0 rounded-[inherit] shadow-[0_18px_40px_-18px_rgb(0_0_0/0.8)]" style={{ background: FRAME[def.rarity] }} />
         {full && <div className="tcard-holo absolute inset-0 rounded-[inherit] opacity-60 mix-blend-soft-light" />}
 
-        <div className={clsx("relative h-full flex flex-col overflow-hidden bg-[#1b1e22] ring-1 ring-black/40", sm ? "rounded-[10px] p-2" : "rounded-[15px] p-3")}>
-          <p className={clsx("font-display font-semibold leading-[1.02] line-clamp-2", sm ? "text-[16px] min-h-[2.04em]" : "text-[26px]")}>{def.name}</p>
-
-          <div className={clsx("relative mt-2 overflow-hidden ring-1 ring-black/50", sm ? "flex-1 min-h-0 rounded-[6px]" : "aspect-[10/7] rounded-[9px]")} style={{ background: pitch }}>
-            <CardArt id={def.id} attack={attack} />
-            {holo && <div className="tcard-holo tcard-holo-art absolute inset-0 mix-blend-color-dodge" />}
-            {/* the card's power, stamped on the art */}
-            <span className={clsx("absolute right-1.5 bottom-1.5 rounded-md font-display font-bold tabular leading-none shadow-[0_4px_10px_rgb(0_0_0/0.35)]", attack ? "bg-bad text-white" : "bg-[#f3f1e7] text-[#17191c]", sm ? "text-[12px] px-1.5 py-1" : "text-[16px] px-2 py-1.5")}>{def.short}</span>
+        <div className={clsx("relative h-full flex flex-col overflow-hidden ring-1 ring-black/50", sm ? "rounded-[9px] px-2 pt-1.5 pb-2" : "rounded-[13px] px-3 pt-2.5 pb-2.5")} style={{ background: e.body }}>
+          {/* name + power, like name + HP */}
+          <div className="flex items-start gap-1.5">
+            <div className="min-w-0 flex-1">
+              {!sm && <p className="text-[10px] font-semibold uppercase tracking-[0.12em] leading-none mb-1" style={{ color: e.ink }}>{CATEGORY[def.category]}</p>}
+              <p className={clsx("font-display font-bold leading-[1.02] tracking-[-0.02em]", sm ? "text-[14.5px] line-clamp-2 min-h-[2.04em]" : "text-[24px] line-clamp-2")}>{def.name}</p>
+            </div>
+            <div className={clsx("flex items-center gap-1 shrink-0", sm ? "pt-px" : "pt-3")}>
+              {topPower && <span className="font-display font-bold tabular leading-none whitespace-nowrap text-[22px]" style={{ color: attack ? "#ff968e" : "#f3f1e7" }}>{def.short}</span>}
+              <Badge category={def.category} size={sm ? 18 : 26} />
+            </div>
           </div>
 
-          <div className={clsx("flex items-center gap-1.5 font-semibold whitespace-nowrap", sm ? "mt-2 mb-0.5 text-[11px]" : "mt-3 text-[12px]")}>
-            <span className="size-2 rotate-45 rounded-[2px]" style={{ background: GEM[def.rarity] }} />
-            <span className={attack ? "text-[#ff968e]" : "text-[#f3f1e7]/80"}>{CATEGORY[def.category]}</span>
-            {!sm && <span className="text-[#f3f1e7]/50">·</span>}
-            {!sm && <span className="text-[#f3f1e7]/70">{RARITY_LABEL[def.rarity]}</span>}
-            {sm && <span className="ml-auto text-[#f3f1e7]/50 tabular font-normal">{num}</span>}
+          {/* art window: gilt frame, chalk pitch or the real player */}
+          <div className={clsx("relative mt-1.5 p-[2px] shadow-[0_3px_8px_rgb(0_0_0/0.45)]", sm ? "flex-1 min-h-0 rounded-[6px]" : "aspect-[10/7] rounded-[8px]")} style={{ background: "linear-gradient(135deg, #f6e7a8, #b98d22 40%, #f3dd8b 60%, #9c7414)" }}>
+            <div className={clsx("relative h-full w-full overflow-hidden", sm ? "rounded-[4px]" : "rounded-[6px]")} style={{ background: photo ? `radial-gradient(90% 110% at 50% 0%, #${photo.teamColor ?? "3a3f45"}cc, #15171a 85%)` : pitch }}>
+              {photo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={photo.url.replace(/width=\d+/, "width=480")} alt={photo.name} className="absolute inset-0 size-full object-cover object-[50%_18%]" loading="lazy" />
+              ) : (
+                <CardArt id={def.id} attack={attack} />
+              )}
+              {holo && <div className="tcard-holo tcard-holo-art absolute inset-0 mix-blend-color-dodge" />}
+              {(sm || !topPower) && (
+                <span className={clsx("absolute right-1 bottom-1 rounded-md font-display font-bold tabular leading-none shadow-[0_4px_10px_rgb(0_0_0/0.35)]", sm ? "text-[11.5px] px-1.5 py-1" : "text-[16px] px-2 py-1.5 right-2 bottom-2", attack ? "bg-bad text-white" : "bg-[#f3f1e7] text-[#17191c]")}>{def.short}</span>
+              )}
+              {photo && !sm && <span className="absolute left-1.5 bottom-1.5 rounded-md bg-black/55 backdrop-blur-sm px-1.5 py-0.5 text-[11px] font-semibold">{photo.name}</span>}
+            </div>
           </div>
 
-          {!sm && <p className="mt-2 text-[14px] leading-snug text-[#f3f1e7]/75">{def.description}</p>}
+          {/* species strip */}
+          <div className={clsx("mx-auto -mt-px rounded-b-[4px] text-center italic whitespace-nowrap shadow-[0_2px_4px_rgb(0_0_0/0.3)]", sm ? "px-1.5 py-[1px] text-[8.5px] w-[88%]" : "px-2 py-[2px] text-[10.5px] w-[86%]")} style={{ background: "linear-gradient(90deg, #a07a1a, #f0d98a 50%, #a07a1a)", color: "#2a2108" }}>
+            {sm ? `${CATEGORY[def.category]} · ${RARITY_LABEL[def.rarity]}` : `Carta de ${CATEGORY[def.category].toLowerCase()} · Nº ${num} · ${RARITY_LABEL[def.rarity]}`}
+          </div>
 
+          {/* effect box */}
           {!sm && (
-            <div className="mt-auto pt-2 border-t border-white/10 flex items-center justify-between text-[#f3f1e7]/50 tabular text-[11px]">
-              <span>Pachanga 25/26</span>
-              <span>{num}/{CARD_LIST.length}</span>
+            <div className="mt-2.5 flex items-start gap-2">
+              <Badge category={def.category} size={18} />
+              <div className="min-w-0">
+                <p className="text-[13px] font-bold leading-tight">{def.name}</p>
+                <p className="mt-0.5 text-[13px] leading-snug text-[#f3f1e7]/80">{def.description}</p>
+              </div>
+            </div>
+          )}
+
+          {/* set line: target · rarity mark · number */}
+          {sm ? (
+            <div className="mt-auto pt-1 flex items-center gap-1 text-[9.5px] text-[#f3f1e7]/55">
+              <span className="truncate">{TARGET_LABEL[def.target]}</span>
+              <span className="ml-auto shrink-0" style={{ color: GEM[def.rarity] }}>{RARITY_MARK[def.rarity]}</span>
+            </div>
+          ) : (
+            <div className="mt-auto pt-2 border-t border-white/10 grid grid-cols-[1fr_auto] gap-x-2 text-[10.5px] text-[#f3f1e7]/55">
+              <span>Objetivo: <span className="text-[#f3f1e7]/80">{TARGET_LABEL[def.target]}</span></span>
+              <span className="text-right" style={{ color: GEM[def.rarity] }}>{RARITY_MARK[def.rarity]}</span>
+              <span>{photo?.credit ? `Foto: ${photo.credit.replace("Wikimedia Commons: ", "")}` : "Ilus. Pachanga"}</span>
+              <span className="text-right tabular">{num}/{CARD_LIST.length}</span>
             </div>
           )}
         </div>

@@ -65,7 +65,7 @@ const STEPS: Step[] = [
     title: "Quiniela y apuestas.",
     body: (
       <p>
-        Quiniela: {QUINIELA_CORRECT} puntos por acierto y {QUINIELA_PLENO} extra si haces pleno. Apuestas: preguntas sobre los cinco partidos gordos, y cada jugador de la liga puede
+        Quiniela: {QUINIELA_CORRECT} puntos por acierto y {QUINIELA_PLENO} extra si haces pleno. Apuestas: preguntas sobre los cinco partidos gordos, y cada entrenador de la liga puede
         añadir la suya. Quien acierta se lleva los puntos de quien falla.
       </p>
     ),

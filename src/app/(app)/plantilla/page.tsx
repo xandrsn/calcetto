@@ -8,6 +8,7 @@ import { useStore } from "@/lib/client/store";
 import type { Player } from "@/lib/client/types";
 import { FORMATIONS, POSITIONS, POSITION_LABEL, SQUAD_SHAPE, parseFormation, ownershipPct, CAPTAIN_MULT, type Position } from "@/lib/game/rules";
 import { Button, Empty, Glass, Page, Pill, SectionTitle, Sheet, Skeleton, spring } from "@/components/ui";
+import { PlayerHero, PlayerStats } from "@/components/player-stats";
 import { Pitch, type Slot } from "@/components/pitch";
 import { PlayerRow, SearchBar, avgPoints, usePlayerSearch } from "@/components/player-list";
 import { Crest, PlayerAvatar } from "@/components/player";
@@ -375,32 +376,10 @@ function PlayerSheet({ player, onClose, isStarter, isCaptain, canEdit, locked, o
     <Sheet open={!!p} onClose={() => { back(); onClose(); }} wide={replacing}>
       {p && !replacing && (
         <div className="pt-2">
-          <div className="relative -mx-5 -mt-2 h-44 overflow-hidden" style={{ background: `radial-gradient(90% 120% at 30% 0%, #${t?.color ?? "333"}66, transparent 70%)` }}>
-            {p.photoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={p.photoUrl.replace(/width=\d+/, "width=640")} alt="" className="absolute right-0 bottom-0 h-full w-2/3 object-cover object-[50%_15%] [mask-image:linear-gradient(to_left,black_55%,transparent)]" />
-            ) : null}
-            <div className="absolute left-5 bottom-4">
-              <Crest team={t} size={30} />
-              <h3 className="mt-2 font-display text-[34px] leading-[1] font-semibold max-w-[60%]">{p.name}</h3>
-              <p className="text-sm text-muted mt-1">{t?.name} · {POSITION_LABEL[p.position as Position]}{p.age ? ` · ${p.age} años` : ""}</p>
-            </div>
-          </div>
-          <div className="grid grid-cols-4 gap-2 mt-4">
-            {[
-              ["Media", p.appearances ? avgPoints(p).toFixed(1) : "–"],
-              ["Partidos", p.appearances],
-              ["Goles", p.goals],
-              ["Asist.", p.assists],
-            ].map(([k, v]) => (
-              <div key={k as string} className="rounded-2xl bg-white/[0.05] p-3 text-center">
-                <p className="font-display text-2xl font-semibold tabular">{v}</p>
-                <p className="text-[11px] text-muted">{k}</p>
-              </div>
-            ))}
-          </div>
+          <PlayerHero player={p} />
+          <PlayerStats player={p} />
           <p className="text-sm text-muted mt-3">
-            Lo tienen {owners} mánager{owners === 1 ? "" : "s"}: te llevas el <span className="text-fg font-semibold">{Math.round(share * 100)}%</span> de sus puntos.
+            Lo tienen {owners} entrenador{owners === 1 ? "" : "es"}: te llevas el <span className="text-fg font-semibold">{Math.round(share * 100)}%</span> de sus puntos.
             {locked && " Su equipo ya ha jugado en esta jornada: no se puede mover."}
           </p>
           <div className="mt-5 flex flex-col gap-2">

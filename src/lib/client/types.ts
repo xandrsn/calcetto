@@ -20,3 +20,5 @@ export type MatchdayFeed = Jsonify<Awaited<ReturnType<typeof matchdayFeed>>>;
 export type FeedBet = MatchdayFeed["bets"][number];
 
 export type History = Jsonify<Awaited<ReturnType<typeof historyView>>>;
+export type PlayerDetail = Jsonify<Awaited<ReturnType<typeof import("@/lib/server/players").playerDetail>>>;
+export type PlayerInsights = Jsonify<Awaited<ReturnType<typeof import("@/lib/server/players").playerInsights>>>;
