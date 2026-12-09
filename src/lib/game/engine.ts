@@ -38,54 +38,72 @@ export type StatLine = { points: number | null; goals: number; assists?: number;
 
 export type CardOutcome = "applied" | "blocked:captain" | "blocked:limit" | "blocked:shield" | "blocked:retired" | "blocked:appeal";
 
-/** Validate plays in time order: captain immunity, 3 attacks per victim. */
+/** Attacks aimed at a single player, and what each leaves of his points (they multiply). */
+const PLAYER_HIT: Record<string, number> = { red_card: 0, mordisco: 0, retirada: 0, yellow_card: 0.5, piscinazo: 0.5, fuera_de_juego: 0.6, el_var: 0.75 };
+const CATALOG_ORDER = new Map(Object.keys(CARDS).map((id, i) => [id, i]));
+
+/**
+ * Play order must never change a result, so cards are ranked by what they are,
+ * not by when they were played: catalog number, then who played it, then the
+ * target. Two cards that tie on all of that are identical and interchangeable.
+ * This ranking decides which attacks fall over the 3-per-victim limit, which one
+ * a Recurso al TAD cancels and which of two Robos on the same player counts.
+ */
+export function canonical(a: PlayedCard, b: PlayedCard) {
+  return (
+    (CATALOG_ORDER.get(a.type) ?? 999) - (CATALOG_ORDER.get(b.type) ?? 999) ||
+    a.userId.localeCompare(b.userId) ||
+    (a.targetUserId ?? "").localeCompare(b.targetUserId ?? "") ||
+    (a.targetPlayerId ?? "").localeCompare(b.targetPlayerId ?? "")
+  );
+}
+
+/** Validate plays: captain immunity, Recurso al TAD, 3 attacks per victim, shields. Order-independent. */
 export function validateCards(cards: PlayedCard[], lineups: Record<string, Lineup>) {
-  const sorted = [...cards].sort((a, b) => a.playedAt.getTime() - b.playedAt.getTime() || a.id - b.id);
+  const sorted = [...cards].sort(canonical);
   const outcomes = new Map<number, CardOutcome>();
-  const counts = new Map<string, number>();
-  const valid: PlayedCard[] = [];
-  // Recurso al TAD: each one cancels the first attack its owner receives.
-  const appeals = new Map<string, number>();
-  for (const c of sorted) if (c.type === "recurso") appeals.set(c.userId, (appeals.get(c.userId) ?? 0) + 1);
-  for (const c of sorted) {
-    if (ATTACK_TYPES.has(c.type) && c.targetUserId) {
-      const cap = lineups[c.targetUserId]?.captain;
-      if (c.targetPlayerId && cap && c.targetPlayerId === cap) {
-        outcomes.set(c.id, "blocked:captain");
-        continue;
-      }
-      const left = appeals.get(c.targetUserId) ?? 0;
-      if (left > 0) {
-        appeals.set(c.targetUserId, left - 1);
-        outcomes.set(c.id, "blocked:appeal");
-        continue;
-      }
-      const n = counts.get(c.targetUserId) ?? 0;
-      if (n >= MAX_ATTACKS_PER_VICTIM) {
-        outcomes.set(c.id, "blocked:limit");
-        continue;
-      }
-      counts.set(c.targetUserId, n + 1);
-    }
-    outcomes.set(c.id, "applied");
-    valid.push(c);
-  }
-  // Shields: escudo / cerrojazo protect the owner's targeted player.
+  // Shields first (they're never blocked): escudo / cerrojazo cover one of the owner's players
+  // against anything aimed at him, and a stopped attack doesn't use up the 3-per-victim limit.
   const shields = new Map<string, Set<string>>();
-  for (const c of valid) {
+  for (const c of sorted) {
     if ((c.type === "escudo" || c.type === "cerrojazo") && c.targetPlayerId) {
       if (!shields.has(c.userId)) shields.set(c.userId, new Set());
       shields.get(c.userId)!.add(c.targetPlayerId);
     }
   }
-  const shielded = (victim: string | null, pid: string | null) =>
-    !!victim && !!pid && (shields.get(victim)?.has(pid) ?? false);
-  for (const c of valid) {
-    if (["red_card", "mordisco", "yellow_card", "piscinazo", "el_var", "fuera_de_juego", "robo"].includes(c.type) && shielded(c.targetUserId, c.targetPlayerId)) {
-      outcomes.set(c.id, "blocked:shield");
+  // Recurso al TAD: each one cancels one attack its owner receives (the first in canonical order).
+  const appeals = new Map<string, number>();
+  for (const c of sorted) if (c.type === "recurso") appeals.set(c.userId, (appeals.get(c.userId) ?? 0) + 1);
+  const counts = new Map<string, number>();
+  const valid: PlayedCard[] = [];
+  for (const c of sorted) {
+    if (ATTACK_TYPES.has(c.type) && c.targetUserId) {
+      const victim = c.targetUserId;
+      if (c.targetPlayerId && c.targetPlayerId === lineups[victim]?.captain) {
+        outcomes.set(c.id, "blocked:captain");
+        continue;
+      }
+      if (c.targetPlayerId && shields.get(victim)?.has(c.targetPlayerId)) {
+        outcomes.set(c.id, "blocked:shield");
+        continue;
+      }
+      const left = appeals.get(victim) ?? 0;
+      if (left > 0) {
+        appeals.set(victim, left - 1);
+        outcomes.set(c.id, "blocked:appeal");
+        continue;
+      }
+      const n = counts.get(victim) ?? 0;
+      if (n >= MAX_ATTACKS_PER_VICTIM) {
+        outcomes.set(c.id, "blocked:limit");
+        continue;
+      }
+      counts.set(victim, n + 1);
     }
+    outcomes.set(c.id, "applied");
+    valid.push(c);
   }
-  return { valid: valid.filter((c) => outcomes.get(c.id) === "applied"), outcomes, shields };
+  return { valid, outcomes, shields };
 }
 
 type Ctx = {
@@ -112,17 +130,66 @@ export function ownershipCounts(lineups: Record<string, Lineup>) {
   return counts;
 }
 
+/** Small stable string hash: the same inputs always pick the same Espontáneo. */
+function hash(s: string) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+type Stat = StatLine;
+/** Boost cards that multiply one of your players, with their condition. */
+const OWN_MULT: Record<string, { m: number; when?: (s: Stat) => boolean }> = {
+  francotirador: { m: 2 },
+  prima: { m: 1.5 },
+  alcoyano: { m: 1.3 },
+  mano_de_dios: { m: 3 },
+  hat_trick_hero: { m: 3, when: (s) => s.goals > 0 },
+  siuuu: { m: 4, when: (s) => s.goals > 0 },
+  porteria_cero: { m: 2, when: (s) => (s.minutes ?? 0) >= 60 && (s.conceded ?? 0) === 0 },
+  pase_de_la_muerte: { m: 3, when: (s) => (s.assists ?? 0) > 0 },
+  doblete: { m: 5, when: (s) => s.goals >= 2 },
+};
+/** Cards that multiply a whole line (or the whole team) of yours. */
+const LINE_MULT: Record<string, { m: number; pos?: string[] }> = {
+  catenaccio: { m: 2, pos: ["DEF", "GK"] },
+  cerrojazo: { m: 2, pos: ["DEF", "GK"] },
+  muralla: { m: 1.5, pos: ["DEF", "GK"] },
+  primo_zumosol: { m: 1.75, pos: ["DEF", "GK"] },
+  golden_glove: { m: 3, pos: ["GK"] },
+  tiki_taka: { m: 2, pos: ["MID"] },
+  tridente: { m: 2, pos: ["FWD"] },
+  chilena: { m: 1.5, pos: ["FWD"] },
+  motivacion: { m: 1.3 },
+  vitamina: { m: 1.15 },
+  aficion: { m: 1.2 },
+};
+
+/** Card multiplier for one of your players. Every copy counts; multiplication doesn't care about order. */
+function boostFor(cards: PlayedCard[], userId: string, pid: string, pos: string, s: Stat) {
+  let m = 1;
+  for (const c of cards) {
+    if (c.userId !== userId) continue;
+    const line = LINE_MULT[c.type];
+    if (line && (!line.pos || line.pos.includes(pos))) m *= line.m;
+    const own = OWN_MULT[c.type];
+    if (own && c.targetPlayerId === pid && (!own.when || own.when(s))) m *= own.m;
+  }
+  return m;
+}
+
 /**
  * Team points for the given stat lines (one fixture or many):
  *   fantasy points × ownership% × cardMult (× 3 captain).
  * Plus the player-level card bonuses that depend on those players: ROBO,
- * FIESTERO, ESTRENO (and ESPONTÁNEO, only when `pitchInvaderPool` is given).
+ * FIESTERO, ESTRENO, GOL DE ORO (and ESPONTÁNEO, only when `pitchInvaderPool` is given).
+ *
+ * Rules that keep stacking sane:
+ *  - attacks on the same player multiply (two yellows = 25%), never below 0, never touch a minus;
+ *  - boosts multiply, every copy counts, and never make a minus bigger;
+ *  - the captain's ×3 applies to the final figure, as in LaLiga Fantasy (minus included).
  */
-export function scorePlayers(
-  ctx: Ctx,
-  stats: Record<string, StatLine>,
-  opts: { pitchInvaderPool?: string[]; rng?: () => number } = {},
-): PlayerScore {
+export function scorePlayers(ctx: Ctx, stats: Record<string, StatLine>, opts: { pitchInvaderPool?: string[] } = {}): PlayerScore {
   const { users, lineups, positions, cards } = ctx;
   const own = ownershipCounts(lineups);
   const total = users.length;
@@ -131,62 +198,23 @@ export function scorePlayers(
     const r = stats[pid]?.points;
     return r == null ? 0 : r;
   };
-  const goals = (pid: string) => stats[pid]?.goals ?? 0;
+  const line = (pid: string): Stat => stats[pid] ?? { points: null, goals: 0 };
+  const sorted = [...cards].sort(canonical);
 
-  const by = (type: string) => cards.filter((c) => c.type === type);
-  const setFor = (types: string[]) => {
-    const m = new Map<string, Set<string>>();
-    for (const c of cards.filter((c) => types.includes(c.type))) {
-      if (!c.targetUserId || !c.targetPlayerId) continue;
-      if (!m.has(c.targetUserId)) m.set(c.targetUserId, new Set());
-      m.get(c.targetUserId)!.add(c.targetPlayerId);
-    }
-    return m;
-  };
-  const zero = setFor(["red_card", "mordisco"]);
-  const half = setFor(["yellow_card", "piscinazo"]);
-  const var75 = setFor(["el_var"]);
-  const offside = setFor(["fuera_de_juego"]);
-
-  // First valid ROBO per (victim, player) wins.
-  const robo = new Map<string, Map<string, string>>();
-  for (const c of by("robo")) {
-    if (!c.targetUserId || !c.targetPlayerId) continue;
-    if (!robo.has(c.targetUserId)) robo.set(c.targetUserId, new Map());
-    const m = robo.get(c.targetUserId)!;
-    if (!m.has(c.targetPlayerId)) m.set(c.targetPlayerId, c.userId);
+  // What attacks leave of each (victim, player): product of every hit.
+  const hit = new Map<string, number>();
+  for (const c of sorted) {
+    const f = PLAYER_HIT[c.type];
+    if (f == null || !c.targetUserId || !c.targetPlayerId) continue;
+    const k = `${c.targetUserId}|${c.targetPlayerId}`;
+    hit.set(k, (hit.get(k) ?? 1) * f);
   }
-
-  const ownTargets = (type: string) => {
-    const m = new Map<string, Set<string>>();
-    for (const c of by(type)) {
-      if (!c.targetPlayerId) continue;
-      if (!m.has(c.userId)) m.set(c.userId, new Set());
-      m.get(c.userId)!.add(c.targetPlayerId);
-    }
-    return m;
-  };
-  const hatTrick = ownTargets("hat_trick_hero");
-  const siuuu = ownTargets("siuuu");
-  const estreno = ownTargets("estreno");
-  const doubled = ownTargets("francotirador");
-  const prima = ownTargets("prima");
-  const alcoyano = ownTargets("alcoyano");
-  const mano = ownTargets("mano_de_dios");
-  const cleanSheet = ownTargets("porteria_cero");
-  const killerPass = ownTargets("pase_de_la_muerte");
-  const brace = ownTargets("doblete");
-  const goldenGoal = ownTargets("gol_de_oro");
-  const line = (pid: string) => stats[pid] ?? { points: null, goals: 0 };
-  const has = (type: string) => new Set(by(type).map((c) => c.userId));
-  const catenaccio = has("catenaccio"), tiki = has("tiki_taka"), glove = has("golden_glove"),
-    muralla = has("muralla"), zumosol = has("primo_zumosol"), cerrojazo = has("cerrojazo"),
-    tridente = has("tridente"), chilena = has("chilena");
-  const globalMult = new Map<string, number>();
-  for (const c of cards) {
-    if (c.type === "motivacion") globalMult.set(c.userId, (globalMult.get(c.userId) ?? 1) * 1.3);
-    if (c.type === "vitamina") globalMult.set(c.userId, (globalMult.get(c.userId) ?? 1) * 1.15);
-    if (c.type === "aficion") globalMult.set(c.userId, (globalMult.get(c.userId) ?? 1) * 1.2);
+  // ROBO: the first (canonical) thief of each (victim, player) gets him; only worth it if he scored.
+  const robo = new Map<string, string>();
+  for (const c of sorted) {
+    if (c.type !== "robo" || !c.targetUserId || !c.targetPlayerId) continue;
+    const k = `${c.targetUserId}|${c.targetPlayerId}`;
+    if (!robo.has(k)) robo.set(k, c.userId);
   }
 
   const out: PlayerScore = { squad: {}, cards: {}, contributions: {}, notes: {} };
@@ -198,54 +226,21 @@ export function scorePlayers(
     out.squad[u] = 0;
     out.contributions[u] = {};
     if (!lineup) continue;
-    const robbed = robo.get(u) ?? new Map<string, string>();
     for (const pid of new Set(lineup.players)) {
       if (!(pid in stats)) continue; // not in these fixtures
-      if (robbed.has(pid)) {
+      const k = `${u}|${pid}`;
+      let real = raw(pid);
+      if (robo.has(k) && real > 0) {
         out.contributions[u][pid] = 0;
         continue;
       }
-      let real = raw(pid);
       // Attacks take points away; they never cancel a minus.
-      if (real <= 0) {
-        /* keep the negative as is */
-      } else if (zero.get(u)?.has(pid)) real = 0;
-      else if (half.get(u)?.has(pid)) real = round2(real * 0.5);
-      else if (offside.get(u)?.has(pid)) real = round2(real * 0.6);
-      else if (var75.get(u)?.has(pid)) real = round2(real * 0.75);
+      if (real > 0 && hit.has(k)) real = round2(real * hit.get(k)!);
 
       const pop = ownershipPct(own[pid] ?? 1, total);
       const pos = positions[pid] ?? "MID";
-      let mult = globalMult.get(u) ?? 1;
-      if (pos === "DEF" || pos === "GK") {
-        if (catenaccio.has(u)) mult *= 2;
-        if (cerrojazo.has(u)) mult *= 2;
-        if (muralla.has(u)) mult *= 1.5;
-        if (zumosol.has(u)) mult *= 1.75;
-      }
-      if (pos === "MID" && tiki.has(u)) mult *= 2;
-      if (pos === "GK" && glove.has(u)) mult *= 3;
-      if (pos === "FWD") {
-        if (tridente.has(u)) mult *= 2;
-        if (chilena.has(u)) mult *= 1.5;
-      }
-      if (doubled.get(u)?.has(pid)) mult *= 2;
-      if (prima.get(u)?.has(pid)) mult *= 1.5;
-      if (alcoyano.get(u)?.has(pid)) mult *= 1.3;
-      if (mano.get(u)?.has(pid)) mult *= 3;
-      if (hatTrick.get(u)?.has(pid) && goals(pid) > 0) mult *= 3;
-      if (siuuu.get(u)?.has(pid) && goals(pid) > 0) mult *= 4;
-      if (cleanSheet.get(u)?.has(pid) && (line(pid).minutes ?? 0) >= 60 && (line(pid).conceded ?? 0) === 0) mult *= 2;
-      if (killerPass.get(u)?.has(pid) && (line(pid).assists ?? 0) > 0) mult *= 3;
-      if (brace.get(u)?.has(pid) && goals(pid) >= 2) mult *= 5;
-      if (goldenGoal.get(u)?.has(pid) && goals(pid) > 0) {
-        addCard(u, GOLDEN_GOAL_BONUS);
-        note(u, `Gol de oro: +${GOLDEN_GOAL_BONUS}`);
-      }
-      if (estreno.get(u)?.has(pid) && (ctx.priorGoals[pid] ?? 0) === 0 && goals(pid) > 0) {
-        addCard(u, ESTRENO_BONUS);
-        note(u, `Estreno: +${ESTRENO_BONUS}`);
-      }
+      // Boosts never make a minus worse.
+      const mult = real > 0 ? boostFor(sorted, u, pid, pos, line(pid)) : 1;
       let contrib = round2(real * pop * mult);
       if (pid === lineup.captain) contrib = round2(contrib * CAPTAIN_MULT);
       out.contributions[u][pid] = contrib;
@@ -253,30 +248,49 @@ export function scorePlayers(
     }
   }
 
-  // ROBO: the thief gains the real points (no ownership scaling).
-  for (const [victim, m] of robo) {
-    for (const [pid, thief] of m) {
-      if (!(pid in stats) || !lineups[victim]?.players.includes(pid)) continue;
-      addCard(thief, raw(pid));
-      note(thief, `Robo: +${raw(pid)}`);
+  // Flat bonuses tied to one of your players (only if he's still yours to score).
+  for (const c of sorted) {
+    if (!c.targetPlayerId || !(c.targetPlayerId in stats)) continue;
+    const pid = c.targetPlayerId;
+    if (robo.has(`${c.userId}|${pid}`) && raw(pid) > 0) continue;
+    if (!lineups[c.userId]?.players.includes(pid)) continue;
+    if (c.type === "estreno" && (ctx.priorGoals[pid] ?? 0) === 0 && line(pid).goals > 0) {
+      addCard(c.userId, ESTRENO_BONUS);
+      note(c.userId, `Estreno: +${ESTRENO_BONUS}`);
+    }
+    if (c.type === "gol_de_oro" && line(pid).goals > 0) {
+      addCard(c.userId, GOLDEN_GOAL_BONUS);
+      note(c.userId, `Gol de oro: +${GOLDEN_GOAL_BONUS}`);
     }
   }
-  // FIESTERO: +50% of a rival player's real points.
-  for (const c of by("fiestero")) {
-    if (!c.targetPlayerId || !(c.targetPlayerId in stats)) continue;
-    const bonus = round2(raw(c.targetPlayerId) * 0.5);
+
+  // ROBO: the thief gains the real points (no ownership scaling).
+  for (const [k, thief] of robo) {
+    const [victim, pid] = k.split("|");
+    if (!(pid in stats) || !lineups[victim]?.players.includes(pid) || raw(pid) <= 0) continue;
+    addCard(thief, raw(pid));
+    note(thief, `Robo: +${raw(pid)}`);
+  }
+  // FIESTERO: +50% of a rival player's real points (nothing if he went negative).
+  for (const c of sorted) {
+    if (c.type !== "fiestero" || !c.targetPlayerId || !(c.targetPlayerId in stats)) continue;
+    const bonus = round2(Math.max(0, raw(c.targetPlayerId)) * 0.5);
+    if (!bonus) continue;
     addCard(c.userId, bonus);
     note(c.userId, `Fiestero: +${bonus}`);
   }
-  // ESPONTÁNEO: a random free player who played.
-  if (opts.pitchInvaderPool) {
+  // ESPONTÁNEO: a free player who played, picked by a hash so re-running gives the same one.
+  if (opts.pitchInvaderPool?.length) {
     const pool = opts.pitchInvaderPool;
-    const rng = opts.rng ?? Math.random;
-    for (const c of by("pitch_invader")) {
-      if (!pool.length) break;
-      const pid = pool[Math.floor(rng() * pool.length)];
-      addCard(c.userId, raw(pid));
-      note(c.userId, `Espontáneo (${pid}): +${raw(pid)}`);
+    const seen = new Map<string, number>();
+    for (const c of sorted) {
+      if (c.type !== "pitch_invader") continue;
+      const k = seen.get(c.userId) ?? 0;
+      seen.set(c.userId, k + 1);
+      const pid = pool[hash(`${c.userId}:${k}:${pool.join(",")}`) % pool.length];
+      const v = Math.max(0, raw(pid));
+      addCard(c.userId, v);
+      note(c.userId, `Espontáneo (${pid}): +${v}`);
     }
   }
   return out;
@@ -324,10 +338,9 @@ export function resolveDay(input: {
   const card: Record<string, number> = {};
   for (const u of input.users) {
     let c = round2((input.cardPts[u] ?? 0) + (f.flatSelf[u] ?? 0));
-    if (f.pct[u] != null) {
-      const subtotal = (input.squad[u] ?? 0) + c;
-      c = round2(c - round2(subtotal * (1 - f.pct[u])));
-    }
+    // Hacienda / La grada pita take a share of what you made; a negative day has nothing to take.
+    const subtotal = (input.squad[u] ?? 0) + c;
+    if (f.pct[u] != null && subtotal > 0) c = round2(c - round2(subtotal * (1 - f.pct[u])));
     if (f.flat[u]) c = round2(c - f.flat[u]);
     card[u] = c;
   }
@@ -337,11 +350,13 @@ export function resolveDay(input: {
       // Cards only ever touch team points: the split ignores quiniela and bets.
       input.users.map((u) => [u, round2((input.squad[u] ?? 0) + card[u])]),
     );
-    const sorted = [...input.users].sort((a, b) => pre[b] - pre[a]);
+    // Ties broken by id so the pairing never depends on list order.
+    const sorted = [...input.users].sort((a, b) => pre[b] - pre[a] || a.localeCompare(b));
     const n = sorted.length;
     for (let i = 0; i < Math.floor(n / 2); i++) {
       const top = sorted[i], bot = sorted[n - 1 - i];
       if (top === bot) break;
+      if (pre[top] <= pre[bot] || pre[top] <= 0) break; // nothing to hand down
       const t = round2(pre[top] * 0.25);
       ffp[top] = round2((ffp[top] ?? 0) - t);
       ffp[bot] = round2((ffp[bot] ?? 0) + t);
@@ -382,24 +397,14 @@ export function betPayouts(picks: { userId: string; option: string }[], answer: 
 
 /** Live % shown on the pitch: ownership × card multipliers × captain. */
 export function liveMultiplier(pid: string, position: string, userId: string, cards: PlayedCard[], captain: string | null) {
+  // Same tables as the resolver; conditional boosts (if he scores…) aren't known yet, so they're left out.
   let m = 1;
-  for (const c of cards.filter((c) => c.userId === userId)) {
-    switch (c.type) {
-      case "tiki_taka": if (position === "MID") m *= 2; break;
-      case "catenaccio": case "cerrojazo": if (position === "DEF" || position === "GK") m *= 2; break;
-      case "golden_glove": if (position === "GK") m *= 3; break;
-      case "tridente": if (position === "FWD") m *= 2; break;
-      case "chilena": if (position === "FWD") m *= 1.5; break;
-      case "muralla": if (position === "DEF" || position === "GK") m *= 1.5; break;
-      case "primo_zumosol": if (position === "DEF" || position === "GK") m *= 1.75; break;
-      case "motivacion": m *= 1.3; break;
-      case "vitamina": m *= 1.15; break;
-      case "aficion": m *= 1.2; break;
-      case "francotirador": if (c.targetPlayerId === pid) m *= 2; break;
-      case "prima": if (c.targetPlayerId === pid) m *= 1.5; break;
-      case "alcoyano": if (c.targetPlayerId === pid) m *= 1.3; break;
-      case "mano_de_dios": if (c.targetPlayerId === pid) m *= 3; break;
-    }
+  for (const c of cards) {
+    if (c.userId !== userId) continue;
+    const line = LINE_MULT[c.type];
+    if (line && (!line.pos || line.pos.includes(position))) m *= line.m;
+    const own = OWN_MULT[c.type];
+    if (own && !own.when && c.targetPlayerId === pid) m *= own.m;
   }
   if (pid === captain) m *= CAPTAIN_MULT;
   return m;

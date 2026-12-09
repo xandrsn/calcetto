@@ -287,7 +287,7 @@ function pendingOf(fx: Fx[], appliedIds: Set<string>) {
   return fx.filter((f) => !appliedIds.has(f.id) && f.status !== "canceled");
 }
 
-async function resolveMain(db: DB, m: typeof S.matchdays.$inferSelect, rng: () => number = Math.random) {
+async function resolveMain(db: DB, m: typeof S.matchdays.$inferSelect) {
   const fx = await db.select().from(S.fixtures).where(eq(S.fixtures.matchday, m.number));
   const ready = fx.filter((f) => f.status === "finished" && f.statsIngestedAt);
   const readyIds = new Set(ready.map((f) => f.id));
@@ -305,7 +305,7 @@ async function resolveMain(db: DB, m: typeof S.matchdays.$inferSelect, rng: () =
   const leagueCards: typeof allCtx.cards = [];
   for (const [leagueId, members] of byLeague(userIds, lg)) {
     const ctx = await forLeague(db, allCtx, m.number, leagueId, members);
-    const p = scorePlayers({ users: members, ...ctx }, stats, { pitchInvaderPool: freePlayers(stats, ctx.lineups), rng });
+    const p = scorePlayers({ users: members, ...ctx }, stats, { pitchInvaderPool: freePlayers(stats, ctx.lineups) });
     const d = resolveDay({ users: members, squad: p.squad, cardPts: p.cards, bets, quiniela, cards: ctx.cards });
     Object.assign(ps.squad, p.squad); Object.assign(ps.cards, p.cards); Object.assign(ps.contributions, p.contributions); Object.assign(ps.notes, p.notes);
     Object.assign(day.totals, d.totals); Object.assign(day.pctFactor, d.pctFactor);
