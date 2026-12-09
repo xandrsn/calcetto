@@ -48,7 +48,7 @@ describe("scorePlayers", () => {
     expect(scorePlayers(ctx(v2.valid), stats).contributions.ana.m1).toBe(8);
   });
 
-  it("captain is immune and attacks cap at 3 per victim", () => {
+  it("captain is immune, and his blocked attack still uses up damage (45+10+15+20, then 30 won't fit)", () => {
     const v = validateCards(
       [card(1, "ben", "red_card", "ana", "f1"), card(2, "ben", "multa", "ana"), card(3, "ben", "iva", "ana", null, 1), card(4, "ben", "recorte", "ana", null, 2), card(5, "ben", "embargo", "ana", null, 3)],
       lineups,

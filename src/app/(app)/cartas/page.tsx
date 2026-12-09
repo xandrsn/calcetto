@@ -118,43 +118,6 @@ export default function Cartas() {
         </section>
       )}
 
-      {state.intel.length > 0 && (
-        <section>
-          <SectionTitle>Lo que sabes</SectionTitle>
-          <div className="flex flex-col gap-2">
-            {state.intel.map((x) => (
-              <Glass key={x.cardId} className="p-3.5">
-                <p className="text-sm text-muted">{CARDS[x.type]?.name} · {names.get(x.userId)}</p>
-                {x.type === "filtracion" ? (
-                  x.captain && players.get(x.captain) ? (
-                    <p className="mt-2 flex items-center gap-2.5 font-semibold">
-                      <PlayerAvatar player={players.get(x.captain)!} team={teams.get(players.get(x.captain)!.teamId)} size={32} ring="gold" />
-                      Su capitán es {players.get(x.captain)!.shortName}
-                    </p>
-                  ) : (
-                    <p className="mt-1">Todavía no ha elegido capitán.</p>
-                  )
-                ) : x.cards.length ? (
-                  <ul className="mt-1.5 flex flex-col gap-1">
-                    {x.cards.map((k, i) => (
-                      <li key={i} className="text-[15px]">
-                        <b>{CARDS[k.type]?.name ?? k.type}</b>
-                        <span className="text-muted">
-                          {k.targetUserId ? ` → ${k.targetUserId === state.me?.id ? "a ti" : names.get(k.targetUserId)}` : ""}
-                          {k.targetPlayerId ? ` · ${players.get(k.targetPlayerId)?.shortName ?? ""}` : ""}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="mt-1">No ha jugado ninguna carta todavía.</p>
-                )}
-              </Glass>
-            ))}
-          </div>
-        </section>
-      )}
-
       <div className="flex gap-4 text-sm text-muted">
         <a className="hover:text-fg transition-colors" href="/cartas?galeria">Ver todas las cartas</a>
         {DEV && <button className="hover:text-fg" onClick={() => setOpening(drawPack().map((id) => CARDS[id]))}>Abrir sobre de prueba</button>}
@@ -216,13 +179,13 @@ function cardPhoto(p: Player | undefined, teams: Map<string, { color?: string | 
 function Outcome({ outcome }: { outcome: string | null }) {
   if (!outcome) return <Pill>Oculta hasta el cierre</Pill>;
   if (outcome === "applied") return <Pill tone="good">Aplicada</Pill>;
-  return <Pill tone="bad">{outcome === "blocked:captain" ? "Capitán inmune" : outcome === "blocked:shield" ? "Escudo" : outcome === "blocked:appeal" ? "Recurso al TAD" : "Límite de ataques"}</Pill>;
+  return <Pill tone="bad">{outcome === "blocked:captain" ? "Capitán inmune" : outcome === "blocked:shield" ? "Escudo" : outcome === "blocked:appeal" ? "Recurso al TAD" : "Sin daño disponible"}</Pill>;
 }
 
 function PlaySheet({ card, onClose, onPlay }: { card: Card | null; onClose: () => void; onPlay: (c: Card, t: { userId?: string; playerId?: string }) => void }) {
   const { state, players, teams } = useStore();
   const [rival, setRival] = useState<string | null>(null);
-  const [rivalSquad, setRivalSquad] = useState<{ ids: string[]; captain: string | null } | null>(null);
+  const [rivalSquad, setRivalSquad] = useState<{ ids: string[] } | null>(null);
   // Picking a target never plays the card: one last look first.
   const [pending, setPending] = useState<{ userId?: string; playerId?: string } | null>(null);
   const def = card ? CARDS[card.type] : null;
@@ -230,8 +193,9 @@ function PlaySheet({ card, onClose, onPlay }: { card: Card | null; onClose: () =
   useEffect(() => {
     if (!rival || def?.target !== "rivalPlayer") return;
     let alive = true;
-    api<{ squad: { playerId: string; starter: boolean }[]; liveCaptain: string | null }>(`/api/users/${rival}`).then((r) => {
-      if (alive) setRivalSquad({ ids: r.squad.sort((a, b) => Number(b.starter) - Number(a.starter)).map((s) => s.playerId), captain: r.liveCaptain });
+    // Only the squad: a rival's captain stays secret until the matchday locks.
+    api<{ squad: { playerId: string; starter: boolean }[] }>(`/api/users/${rival}`).then((r) => {
+      if (alive) setRivalSquad({ ids: r.squad.sort((a, b) => Number(b.starter) - Number(a.starter)).map((s) => s.playerId) });
     });
     return () => {
       alive = false;
@@ -285,8 +249,6 @@ function PlaySheet({ card, onClose, onPlay }: { card: Card | null; onClose: () =
               <TargetList
                 title={`Jugador de ${rivals.find((r) => r.id === rival)?.username}`}
                 players={rivalSquad.ids.map((id) => players.get(id)).filter(Boolean) as Player[]}
-                captain={rivalSquad.captain}
-                blockCaptain
                 onPick={(p) => setPending({ userId: rival, playerId: p.id })}
                 onBack={() => { setRival(null); setRivalSquad(null); }}
               />
@@ -345,10 +307,10 @@ function TargetList({ title, players, onPick, captain, blockCaptain, onBack }: {
 }
 
 const CATEGORY_HINT: Record<string, string> = {
-  attack: "Quitan puntos de equipo a un rival o a uno de sus jugadores. Máximo 3 por rival y jornada; su capitán es inmune.",
+  attack: "Quitan puntos de equipo a un rival o a uno de sus jugadores. Cada entrenador solo aguanta cierta cantidad de ataques por jornada, y cuenta todo lo que le lanzan aunque lo pare. Los capitanes son inmunes, pero nadie sabe quién es el capitán de otro.",
   defense: "Protegen o refuerzan a tus defensas y porteros.",
   boost: "Suben los puntos de tu equipo, de una línea o de un jugador.",
-  utility: "No dan puntos: fichajes, información sobre rivales y protección en los despachos.",
+  utility: "No dan puntos: fichajes y protección en los despachos.",
 };
 
 function Gallery() {

@@ -29,6 +29,7 @@ const MESSAGES: Record<string, string> = {
   pick_locked: "Este partido ya está cerrado.",
   custom_bad: "Esa pregunta no es válida.",
   custom_player: "Ese jugador no juega este partido.",
+  victim_full: "Ese entrenador ya no puede recibir más daño esta jornada. Guárdate la carta o úsala con otro.",
   custom_closed: "Esta jornada ya no admite preguntas nuevas.",
   custom_too_late: "Las preguntas se crean como mínimo 48 h antes de que empiece la jornada.",
   custom_one_each: "Ya has hecho tu pregunta de esta jornada.",

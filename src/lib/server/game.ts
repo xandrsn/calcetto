@@ -2,6 +2,7 @@ import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { DB } from "@/lib/db";
 import { schema as S } from "@/lib/db";
 import { CARDS } from "@/lib/game/cards";
+import { DAMAGE_CAP, damageOf } from "@/lib/game/damage";
 import { FORMATIONS, POSITIONS, SQUAD_SHAPE, SQUAD_SIZE, parseFormation, ownershipPct } from "@/lib/game/rules";
 import { canEditTeam, canPick, canPlayCards, editableMatchday, liveMatchday, phaseOf } from "@/lib/game/schedule";
 import { leagueMembers, retiredIn } from "./league";
@@ -213,11 +214,22 @@ export async function playCard(db: DB, userId: string, cardId: number, target: {
       targetPlayerId = rp.playerId;
     }
   }
-  const res = await db
-    .update(S.cards)
-    .set({ status: "played", playedAt: now, targetUserId, targetPlayerId })
-    .where(and(eq(S.cards.id, cardId), eq(S.cards.status, "hand")))
-    .returning();
+  // Damage budget: if this attack doesn't fit, it can't be thrown at this coach and the card
+  // stays in your hand. Nothing else is said: not who attacked them, nor with what.
+  // Checked and written under a per-victim lock so two attacks at once can't both slip in.
+  const dmg = damageOf(c.type);
+  const res = await db.transaction(async (tx) => {
+    if (dmg && targetUserId) {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`dmg:${targetUserId}:${c.matchday}`}))`);
+      const onVictim = await tx.select({ type: S.cards.type }).from(S.cards).where(and(eq(S.cards.targetUserId, targetUserId), eq(S.cards.matchday, c.matchday), eq(S.cards.status, "played")));
+      if (onVictim.reduce((a, x) => a + damageOf(x.type), 0) + dmg > DAMAGE_CAP) throw new GameError("victim_full", 409);
+    }
+    return tx
+      .update(S.cards)
+      .set({ status: "played", playedAt: now, targetUserId, targetPlayerId })
+      .where(and(eq(S.cards.id, cardId), eq(S.cards.status, "hand")))
+      .returning();
+  });
   if (!res.length) throw new GameError("no_card", 404);
   return res[0];
 }
@@ -287,18 +299,6 @@ export async function appState(db: DB, userId: string, now = new Date()) {
   const squad = await userSquad(db, userId);
   const caps = await db.select().from(S.captains).where(eq(S.captains.userId, userId));
   const myCards = mdNums.length ? await db.select().from(S.cards).where(and(eq(S.cards.userId, userId), inArray(S.cards.matchday, mdNums))) : [];
-  // Ojeador / Filtración: what you learned about a rival with an info card.
-  const spies = myCards.filter((c) => c.status === "played" && c.targetUserId && (c.type === "ojeador" || c.type === "filtracion"));
-  const intel = await Promise.all(
-    spies.map(async (c) => {
-      if (c.type === "filtracion") {
-        const [cap] = await db.select().from(S.captains).where(and(eq(S.captains.userId, c.targetUserId!), eq(S.captains.matchday, c.matchday)));
-        return { cardId: c.id, type: c.type, matchday: c.matchday, userId: c.targetUserId!, captain: cap?.playerId ?? null, cards: [] as { type: string; targetUserId: string | null; targetPlayerId: string | null }[] };
-      }
-      const theirs = await db.select().from(S.cards).where(and(eq(S.cards.userId, c.targetUserId!), eq(S.cards.matchday, c.matchday), eq(S.cards.status, "played")));
-      return { cardId: c.id, type: c.type, matchday: c.matchday, userId: c.targetUserId!, captain: null as string | null, cards: theirs.map((x) => ({ type: x.type, targetUserId: x.targetUserId, targetPlayerId: x.targetPlayerId })) };
-    }),
-  );
   // Attacks on me are revealed once the matchday locks.
   const incoming = ctx.live ? await db.select().from(S.cards).where(and(eq(S.cards.targetUserId, userId), eq(S.cards.matchday, ctx.live.number), eq(S.cards.status, "played"))) : [];
   const liveSnap = ctx.live ? (await db.select().from(S.lineupSnapshots).where(and(eq(S.lineupSnapshots.userId, userId), eq(S.lineupSnapshots.matchday, ctx.live.number))))[0] ?? null : null;
@@ -347,7 +347,6 @@ export async function appState(db: DB, userId: string, now = new Date()) {
     captains: Object.fromEntries(caps.map((c) => [c.matchday, c.playerId])),
     cards: myCards,
     incoming,
-    intel,
     liveLineup: liveSnap,
     liveStats: fixtureLiveStats,
     lockedPlayers: [...locked],
@@ -366,13 +365,9 @@ export async function rivalView(db: DB, viewerId: string, rivalId: string, now =
   const ctx = await matchdayContext(db, now);
   const squad = await userSquad(db, rivalId);
   const snap = ctx.live ? (await db.select().from(S.lineupSnapshots).where(and(eq(S.lineupSnapshots.userId, rivalId), eq(S.lineupSnapshots.matchday, ctx.live.number))))[0] ?? null : null;
-  // Captain for the matchday being prepared stays secret until lock.
-  let capLive = snap?.captain ?? null;
-  // During the cards phase lineups are frozen, so captains are public (they're immune to attacks).
-  if (!capLive && ctx.editable && phaseOf(ctx.editable, now) === "cards") {
-    const [c] = await db.select().from(S.captains).where(and(eq(S.captains.userId, rivalId), eq(S.captains.matchday, ctx.editable.number)));
-    capLive = c?.playerId ?? null;
-  }
+  // A rival's captain is only shown for a matchday that's already locked: nobody may
+  // learn it while lineups and cards are still being decided.
+  const capLive = snap?.captain ?? null;
   const scores = await db.select().from(S.matchdayScores).where(eq(S.matchdayScores.userId, rivalId)).orderBy(desc(S.matchdayScores.matchday));
   const cardsOnLive = ctx.live ? await db.select().from(S.cards).where(and(eq(S.cards.userId, rivalId), eq(S.cards.matchday, ctx.live.number), eq(S.cards.status, "played"))) : [];
   return { user: u, squad, liveLineup: snap, liveCaptain: capLive, scores, cards: cardsOnLive, isMe: viewerId === rivalId, live: ctx.live?.number ?? null };

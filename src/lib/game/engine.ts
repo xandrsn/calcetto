@@ -10,7 +10,8 @@
  *                    Chiringuito) — applied once, at the main resolution.
  *   quiniela / bets  separate helpers.
  */
-import { ATTACK_TYPES, CARDS, MAX_ATTACKS_PER_VICTIM } from "./cards";
+import { ATTACK_TYPES, CARDS } from "./cards";
+import { DAMAGE_CAP, damageOf } from "./damage";
 
 const GOLDEN_GOAL_BONUS = 6;
 import {
@@ -46,7 +47,7 @@ const CATALOG_ORDER = new Map(Object.keys(CARDS).map((id, i) => [id, i]));
  * Play order must never change a result, so cards are ranked by what they are,
  * not by when they were played: catalog number, then who played it, then the
  * target. Two cards that tie on all of that are identical and interchangeable.
- * This ranking decides which attacks fall over the 3-per-victim limit, which one
+ * This ranking decides which attacks fall over the damage budget, which one
  * a Recurso al TAD cancels and which of two Robos on the same player counts.
  */
 export function canonical(a: PlayedCard, b: PlayedCard) {
@@ -58,12 +59,12 @@ export function canonical(a: PlayedCard, b: PlayedCard) {
   );
 }
 
-/** Validate plays: captain immunity, Recurso al TAD, 3 attacks per victim, shields. Order-independent. */
+/** Validate plays: damage budget, captain immunity, shields, Recurso al TAD. Order-independent. */
 export function validateCards(cards: PlayedCard[], lineups: Record<string, Lineup>) {
   const sorted = [...cards].sort(canonical);
   const outcomes = new Map<number, CardOutcome>();
-  // Shields first (they're never blocked): escudo / cerrojazo cover one of the owner's players
-  // against anything aimed at him, and a stopped attack doesn't use up the 3-per-victim limit.
+  // Shields first (they're never blocked): escudo / cerrojazo cover one of the owner's
+  // players against anything aimed at him. A stopped attack still uses up its damage.
   const shields = new Map<string, Set<string>>();
   for (const c of sorted) {
     if ((c.type === "escudo" || c.type === "cerrojazo") && c.targetPlayerId) {
@@ -74,11 +75,19 @@ export function validateCards(cards: PlayedCard[], lineups: Record<string, Lineu
   // Recurso al TAD: each one cancels one attack its owner receives (the first in canonical order).
   const appeals = new Map<string, number>();
   for (const c of sorted) if (c.type === "recurso") appeals.set(c.userId, (appeals.get(c.userId) ?? 0) + 1);
-  const counts = new Map<string, number>();
+  // Damage budget per victim. Everything aimed at them counts, blocked or not; the
+  // server refuses plays that would go over, so "blocked:limit" only catches races.
+  const used = new Map<string, number>();
   const valid: PlayedCard[] = [];
   for (const c of sorted) {
     if (ATTACK_TYPES.has(c.type) && c.targetUserId) {
       const victim = c.targetUserId;
+      const d = damageOf(c.type);
+      if ((used.get(victim) ?? 0) + d > DAMAGE_CAP) {
+        outcomes.set(c.id, "blocked:limit");
+        continue;
+      }
+      used.set(victim, (used.get(victim) ?? 0) + d);
       if (c.targetPlayerId && c.targetPlayerId === lineups[victim]?.captain) {
         outcomes.set(c.id, "blocked:captain");
         continue;
@@ -93,12 +102,6 @@ export function validateCards(cards: PlayedCard[], lineups: Record<string, Lineu
         outcomes.set(c.id, "blocked:appeal");
         continue;
       }
-      const n = counts.get(victim) ?? 0;
-      if (n >= MAX_ATTACKS_PER_VICTIM) {
-        outcomes.set(c.id, "blocked:limit");
-        continue;
-      }
-      counts.set(victim, n + 1);
     }
     outcomes.set(c.id, "applied");
     valid.push(c);

@@ -4,7 +4,8 @@
  * which cards are played (or stored) never changes a result.
  */
 import { describe, expect, it } from "vitest";
-import { ATTACK_TYPES, CARDS, CARD_LIST, MAX_ATTACKS_PER_VICTIM, drawPack } from "../cards";
+import { ATTACK_TYPES, CARDS, CARD_LIST, drawPack } from "../cards";
+import { DAMAGE_CAP, damageOf } from "../damage";
 import { canonical, freePlayers, resolveDay, scorePlayers, validateCards, type Lineup, type PlayedCard, type StatLine } from "../engine";
 import { fantasyPoints, round2 } from "../rules";
 
@@ -73,6 +74,7 @@ function world(r: () => number, nUsers: number): World {
 /** Everyone opens a pack and plays some of it, aiming like a person would (sometimes badly). */
 function plays(r: () => number, w: World): PlayedCard[] {
   const out: PlayedCard[] = [];
+  const taken: Record<string, number> = {};
   let id = 1;
   for (const u of w.users) {
     for (const type of drawPack(r)) {
@@ -84,6 +86,11 @@ function plays(r: () => number, w: World): PlayedCard[] {
       if ((def.target === "rival" || def.target === "rivalPlayer") && rivals.length) targetUserId = pick(r, rivals);
       if (def.target === "rivalPlayer" && targetUserId) targetPlayerId = r() < 0.15 ? w.lineups[targetUserId].captain ?? pick(r, w.lineups[targetUserId].players) : pick(r, w.lineups[targetUserId].players);
       if ((def.target === "rival" || def.target === "rivalPlayer") && !targetUserId) continue;
+      // Like the server: an attack that doesn't fit the victim's damage budget can't be thrown (stays in hand).
+      if (damageOf(type) && targetUserId) {
+        if ((taken[targetUserId] ?? 0) + damageOf(type) > DAMAGE_CAP) continue;
+        taken[targetUserId] = (taken[targetUserId] ?? 0) + damageOf(type);
+      }
       out.push({ id: id++, userId: u, type, playedAt: new Date(1_700_000_000_000 + Math.floor(r() * 86_400_000)), targetUserId, targetPlayerId });
     }
   }
@@ -140,7 +147,7 @@ describe("cards under simulation", () => {
     }
   });
 
-  it("captains are untouchable, 3 attacks max per victim, shields hold", () => {
+  it("captains are untouchable, the damage budget holds (blocked attacks included), shields hold", () => {
     const r = rngFrom(3);
     for (let n = 0; n < 2000; n++) {
       const w = world(r, 3 + Math.floor(r() * 6));
@@ -153,7 +160,13 @@ describe("cards under simulation", () => {
         if (c.targetPlayerId) expect(c.targetPlayerId).not.toBe(w.lineups[c.targetUserId].captain);
         if (c.targetPlayerId) expect(v.shields.get(c.targetUserId)?.has(c.targetPlayerId) ?? false).toBe(false);
       }
-      for (const k of per.values()) expect(k).toBeLessThanOrEqual(MAX_ATTACKS_PER_VICTIM);
+      const dmg: Record<string, number> = {};
+      for (const c of cards) {
+        const o = v.outcomes.get(c.id);
+        expect(o).not.toBe("blocked:limit"); // the server never lets one in that doesn't fit
+        if (c.targetUserId && damageOf(c.type)) dmg[c.targetUserId] = (dmg[c.targetUserId] ?? 0) + damageOf(c.type);
+      }
+      for (const d of Object.values(dmg)) expect(d).toBeLessThanOrEqual(DAMAGE_CAP);
     }
   });
 
@@ -167,9 +180,8 @@ describe("cards under simulation", () => {
         if (base.v.outcomes.get(c.id) !== "applied") continue;
         const without = run(w, cards.filter((x) => x.id !== c.id));
         const def = CARDS[c.type];
-        // Taking one card out can unblock another over the limit; only judge clean cases.
-        const attacksOnVictim = cards.filter((x) => ATTACK_TYPES.has(x.type) && x.targetUserId === c.targetUserId).length;
-        if (ATTACK_TYPES.has(c.type) && c.targetUserId && attacksOnVictim <= MAX_ATTACKS_PER_VICTIM && !cards.some((x) => x.type === "recurso" && x.userId === c.targetUserId)) {
+        // A Recurso moves to another attack when one is taken out; judge the clean cases.
+        if (ATTACK_TYPES.has(c.type) && c.targetUserId && !cards.some((x) => x.type === "recurso" && x.userId === c.targetUserId)) {
           expect(preFfp(base.day, c.targetUserId)).toBeLessThanOrEqual(preFfp(without.day, c.targetUserId) + 0.011);
         }
         if (def.category === "boost" || def.category === "defense") {
@@ -254,7 +266,7 @@ describe("each card does what it says", () => {
     return { id: 1, userId: "ana", type, playedAt: new Date(0), targetUserId: t === "rival" || t === "rivalPlayer" ? "ben" : null, targetPlayerId: t === "own" ? "fw" : t === "rivalPlayer" ? "fw3" : null };
   };
   const base = run(w, []).day.totals;
-  const NO_POINTS = new Set(["sub_extra", "jeque", "mercado_invierno", "recurso", "ojeador", "filtracion", "escudo"]);
+  const NO_POINTS = new Set(["sub_extra", "jeque", "mercado_invierno", "recurso", "escudo"]);
   for (const def of CARD_LIST) {
     it(`${def.name}`, () => {
       const t = run(w, [play(def.id)]).day.totals;
@@ -295,10 +307,37 @@ describe("each card does what it says", () => {
     expect(neg.totals.a.total).toBe(-10);
   });
 
+  it("over-budget attacks (a race between two players) are cut in canonical order, never by time", () => {
+    const hit = (id: number, u: string, type: string, mins: number): PlayedCard => ({ id, userId: u, type, playedAt: new Date(mins * 60_000), targetUserId: "ana", targetPlayerId: null });
+    // 50 + 40 + 30 = 120 > 100: whatever the timing, the same one is left out.
+    for (const order of [[1, 2, 3], [3, 2, 1], [2, 3, 1]]) {
+      const v = validateCards([hit(order[0], "ben", "hacienda", 1), hit(order[1], "cris", "la_grada_pita", 2), hit(order[2], "ben", "embargo", 3)], w.lineups);
+      expect([...v.outcomes.values()].filter((o) => o === "blocked:limit")).toHaveLength(1);
+      expect(v.valid.map((c) => c.type).sort()).toEqual(["hacienda", "la_grada_pita"]);
+    }
+  });
+
   it("the canonical order is a total order on what a card is", () => {
     const a: PlayedCard = { id: 9, userId: "x", type: "multa", playedAt: new Date(5), targetUserId: "y", targetPlayerId: null };
     const b: PlayedCard = { ...a, id: 1, playedAt: new Date(1) };
     expect(canonical(a, b)).toBe(0);
     expect(canonical(a, { ...a, type: "iva" })).toBeLessThan(0);
+  });
+});
+
+describe("damage stays on the server", () => {
+  it("no page or component imports the damage table or the engine", async () => {
+    const { readdirSync, readFileSync, statSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
+    const client = [...walk("src/app"), ...walk("src/components"), ...walk("src/lib/client")].filter((f) => /\.tsx?$/.test(f) && !f.includes(`${"api"}`));
+    for (const f of client) expect(readFileSync(f, "utf8")).not.toMatch(/lib\/game\/(damage|engine)/);
+  });
+  it("every attack has a damage value between 1 and 100, and nothing else does", () => {
+    for (const d of CARD_LIST) {
+      if (ATTACK_TYPES.has(d.id)) expect(damageOf(d.id)).toBeGreaterThanOrEqual(1);
+      else expect(damageOf(d.id)).toBe(0);
+      expect(damageOf(d.id)).toBeLessThanOrEqual(DAMAGE_CAP);
+    }
   });
 });

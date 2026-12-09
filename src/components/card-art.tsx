@@ -411,22 +411,6 @@ const MOTIFS: Record<string, M> = {
       <path {...S} stroke={GOLD} d="M30 22l-4-4M36 16l-1-5" />
     </>
   ),
-  ojeador: () => (
-    <>
-      <circle {...S} cx="46" cy="42" r="10" />
-      <circle {...S} cx="74" cy="42" r="10" />
-      <path {...S} d="M56 42h8M36 40l-6-10M84 40l6-10" />
-      <circle cx="46" cy="42" r="3.5" fill={GOLD} />
-      <circle cx="74" cy="42" r="3.5" fill={GOLD} />
-    </>
-  ),
-  filtracion: () => (
-    <>
-      <path {...S} d="M28 30c0-6 6-10 14-10h20c8 0 14 4 14 10v8c0 6-6 10-14 10H52l-10 9v-9c-8 0-14-4-14-10z" />
-      <text x="52" y="39" textAnchor="middle" fontSize="12" fontWeight="800" fill={GOLD}>C</text>
-      <path {...S} strokeWidth={1.6} opacity={0.7} d="M84 46l8 4M86 56l9 1M84 64l7 6" />
-    </>
-  ),
 };
 
 /** The art window: a little pitch with the card's motif. */
