@@ -203,3 +203,17 @@ describe("second batch of cards", () => {
     expect(CARDS.pelotazo.flatPoints).toBe(5);
   });
 });
+
+describe("utility cards", () => {
+  it("recurso al TAD cancels the first attack received, not the captain-blocked one", () => {
+    const v = validateCards([card(1, "ana", "recurso"), card(2, "ben", "red_card", "ana", "f1", 1), card(3, "ben", "multa", "ana", null, 2), card(4, "ben", "iva", "ana", null, 3)], lineups);
+    expect(v.outcomes.get(2)).toBe("blocked:captain");
+    expect(v.outcomes.get(3)).toBe("blocked:appeal");
+    expect(v.outcomes.get(4)).toBe("applied");
+  });
+  it("el chiringuito ignores bets", () => {
+    const r = resolveDay({ users: ["ana", "ben"], squad: { ana: 50, ben: 40 }, cardPts: {}, bets: { ana: -30, ben: 0 }, quiniela: {}, cards: [card(1, "ana", "el_chiringuito")] });
+    expect(r.totals.ana.ffp).toBe(-12.5);
+    expect(r.totals.ben.ffp).toBe(12.5);
+  });
+});

@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
-import { MiniCard, PackOpening, TradingCard, type CardPhoto } from "@/components/trading-card";
+import { CATEGORY, MiniCard, PackOpening, RARITY_RANK, TradingCard, type CardPhoto } from "@/components/trading-card";
 import { api } from "@/lib/client/api";
 import { useStore } from "@/lib/client/store";
 import type { Card, Player } from "@/lib/client/types";
@@ -24,7 +24,7 @@ export default function Cartas() {
   const [opening, setOpening] = useState<CardDef[] | null>(null);
   const [seenTick, setSeenTick] = useState(0);
   const params = useSearchParams();
-  const gallery = DEV && params.has("galeria");
+  const gallery = params.has("galeria");
   const seen = useSyncExternalStore(
     () => () => {},
     () => localStorage.getItem(seenKey(state?.editable?.number)) ?? "",
@@ -118,12 +118,47 @@ export default function Cartas() {
         </section>
       )}
 
-      {DEV && (
-        <div className="flex gap-4 text-sm text-muted">
-          <button className="hover:text-fg" onClick={() => setOpening(drawPack().map((id) => CARDS[id]))}>Abrir sobre de prueba</button>
-          <a className="hover:text-fg" href="/cartas?galeria">Ver todas las cartas</a>
-        </div>
+      {state.intel.length > 0 && (
+        <section>
+          <SectionTitle>Lo que sabes</SectionTitle>
+          <div className="flex flex-col gap-2">
+            {state.intel.map((x) => (
+              <Glass key={x.cardId} className="p-3.5">
+                <p className="text-sm text-muted">{CARDS[x.type]?.name} · {names.get(x.userId)}</p>
+                {x.type === "filtracion" ? (
+                  x.captain && players.get(x.captain) ? (
+                    <p className="mt-2 flex items-center gap-2.5 font-semibold">
+                      <PlayerAvatar player={players.get(x.captain)!} team={teams.get(players.get(x.captain)!.teamId)} size={32} ring="gold" />
+                      Su capitán es {players.get(x.captain)!.shortName}
+                    </p>
+                  ) : (
+                    <p className="mt-1">Todavía no ha elegido capitán.</p>
+                  )
+                ) : x.cards.length ? (
+                  <ul className="mt-1.5 flex flex-col gap-1">
+                    {x.cards.map((k, i) => (
+                      <li key={i} className="text-[15px]">
+                        <b>{CARDS[k.type]?.name ?? k.type}</b>
+                        <span className="text-muted">
+                          {k.targetUserId ? ` → ${k.targetUserId === state.me?.id ? "a ti" : names.get(k.targetUserId)}` : ""}
+                          {k.targetPlayerId ? ` · ${players.get(k.targetPlayerId)?.shortName ?? ""}` : ""}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1">No ha jugado ninguna carta todavía.</p>
+                )}
+              </Glass>
+            ))}
+          </div>
+        </section>
       )}
+
+      <div className="flex gap-4 text-sm text-muted">
+        <a className="hover:text-fg transition-colors" href="/cartas?galeria">Ver todas las cartas</a>
+        {DEV && <button className="hover:text-fg" onClick={() => setOpening(drawPack().map((id) => CARDS[id]))}>Abrir sobre de prueba</button>}
+      </div>
 
       {state.incoming.length > 0 && (
         <section>
@@ -181,7 +216,7 @@ function cardPhoto(p: Player | undefined, teams: Map<string, { color?: string | 
 function Outcome({ outcome }: { outcome: string | null }) {
   if (!outcome) return <Pill>Oculta hasta el cierre</Pill>;
   if (outcome === "applied") return <Pill tone="good">Aplicada</Pill>;
-  return <Pill tone="bad">{outcome === "blocked:captain" ? "Capitán inmune" : outcome === "blocked:shield" ? "Escudo" : "Límite de ataques"}</Pill>;
+  return <Pill tone="bad">{outcome === "blocked:captain" ? "Capitán inmune" : outcome === "blocked:shield" ? "Escudo" : outcome === "blocked:appeal" ? "Recurso al TAD" : "Límite de ataques"}</Pill>;
 }
 
 function PlaySheet({ card, onClose, onPlay }: { card: Card | null; onClose: () => void; onPlay: (c: Card, t: { userId?: string; playerId?: string }) => void }) {
@@ -309,16 +344,38 @@ function TargetList({ title, players, onPick, captain, blockCaptain, onBack }: {
   );
 }
 
+const CATEGORY_HINT: Record<string, string> = {
+  attack: "Quitan puntos de equipo a un rival o a uno de sus jugadores. Máximo 3 por rival y jornada; su capitán es inmune.",
+  defense: "Protegen o refuerzan a tus defensas y porteros.",
+  boost: "Suben los puntos de tu equipo, de una línea o de un jugador.",
+  utility: "No dan puntos: fichajes, información sobre rivales y protección en los despachos.",
+};
+
 function Gallery() {
   const [opening, setOpening] = useState<CardDef[] | null>(null);
   return (
     <Page className="flex flex-col gap-5">
-      <h1 className="font-display text-[36px] font-semibold leading-none">Todas las cartas</h1>
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-        {CARD_LIST.map((d) => (
-          <button key={d.id} onClick={() => setOpening([d])} className="text-left"><TradingCard def={d} /></button>
-        ))}
+      <div>
+        <a href="/cartas" className="text-sm text-muted hover:text-fg transition-colors">← Mis cartas</a>
+        <h1 className="font-display text-[36px] font-semibold leading-none mt-2">Todas las cartas</h1>
       </div>
+      <p className="text-muted -mt-2">{CARD_LIST.length} cartas en cuatro tipos. Toca una para verla en grande.</p>
+      {(["attack", "defense", "boost", "utility"] as const).map((cat) => {
+        const list = CARD_LIST.filter((d) => d.category === cat).sort((a, b) => RARITY_RANK[a.rarity] - RARITY_RANK[b.rarity]);
+        return (
+          <section key={cat}>
+            <SectionTitle>
+              {CATEGORY[cat]} <span className="text-muted font-normal text-base">· {list.length}</span>
+            </SectionTitle>
+            <p className="text-sm text-muted -mt-2 mb-3">{CATEGORY_HINT[cat]}</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+              {list.map((d) => (
+                <button key={d.id} onClick={() => setOpening([d])} className="text-left"><TradingCard def={d} /></button>
+              ))}
+            </div>
+          </section>
+        );
+      })}
       <AnimatePresence>{opening && <PackOpening key="p" cards={opening} onDone={() => setOpening(null)} />}</AnimatePresence>
     </Page>
   );

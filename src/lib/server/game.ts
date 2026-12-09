@@ -287,6 +287,18 @@ export async function appState(db: DB, userId: string, now = new Date()) {
   const squad = await userSquad(db, userId);
   const caps = await db.select().from(S.captains).where(eq(S.captains.userId, userId));
   const myCards = mdNums.length ? await db.select().from(S.cards).where(and(eq(S.cards.userId, userId), inArray(S.cards.matchday, mdNums))) : [];
+  // Ojeador / Filtración: what you learned about a rival with an info card.
+  const spies = myCards.filter((c) => c.status === "played" && c.targetUserId && (c.type === "ojeador" || c.type === "filtracion"));
+  const intel = await Promise.all(
+    spies.map(async (c) => {
+      if (c.type === "filtracion") {
+        const [cap] = await db.select().from(S.captains).where(and(eq(S.captains.userId, c.targetUserId!), eq(S.captains.matchday, c.matchday)));
+        return { cardId: c.id, type: c.type, matchday: c.matchday, userId: c.targetUserId!, captain: cap?.playerId ?? null, cards: [] as { type: string; targetUserId: string | null; targetPlayerId: string | null }[] };
+      }
+      const theirs = await db.select().from(S.cards).where(and(eq(S.cards.userId, c.targetUserId!), eq(S.cards.matchday, c.matchday), eq(S.cards.status, "played")));
+      return { cardId: c.id, type: c.type, matchday: c.matchday, userId: c.targetUserId!, captain: null as string | null, cards: theirs.map((x) => ({ type: x.type, targetUserId: x.targetUserId, targetPlayerId: x.targetPlayerId })) };
+    }),
+  );
   // Attacks on me are revealed once the matchday locks.
   const incoming = ctx.live ? await db.select().from(S.cards).where(and(eq(S.cards.targetUserId, userId), eq(S.cards.matchday, ctx.live.number), eq(S.cards.status, "played"))) : [];
   const liveSnap = ctx.live ? (await db.select().from(S.lineupSnapshots).where(and(eq(S.lineupSnapshots.userId, userId), eq(S.lineupSnapshots.matchday, ctx.live.number))))[0] ?? null : null;
@@ -335,6 +347,7 @@ export async function appState(db: DB, userId: string, now = new Date()) {
     captains: Object.fromEntries(caps.map((c) => [c.matchday, c.playerId])),
     cards: myCards,
     incoming,
+    intel,
     liveLineup: liveSnap,
     liveStats: fixtureLiveStats,
     lockedPlayers: [...locked],

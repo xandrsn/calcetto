@@ -77,6 +77,11 @@ const list: CardDef[] = [
   { id: "aficion", name: "Afición en pie", description: "El estadio empuja: todo tu equipo +20%.", short: "+20%", rarity: "rare", category: "boost", target: "none", weight: 7, maxPerPack: 1 },
   { id: "prorroga", name: "Prórroga", description: "Treinta minutos más de partido: +7 puntos.", short: "+7", rarity: "rare", category: "boost", target: "none", weight: 7, maxPerPack: 1, flatPoints: 7 },
   { id: "fuera_de_juego", name: "Fuera de juego", description: "Por un tacón: un jugador rival rinde al 60%.", short: "−40%", rarity: "uncommon", category: "attack", target: "rivalPlayer", weight: 12, maxPerPack: 2 },
+  // Utilidad: no dan puntos; fichajes, información y protección.
+  { id: "mercado_invierno", name: "Mercado de invierno", description: "Se abre el mercado: ganas dos fichajes extra.", short: "+2 fichajes", rarity: "rare", category: "utility", target: "none", weight: 6, maxPerPack: 1 },
+  { id: "recurso", name: "Recurso al TAD", description: "Recurres en los despachos: el primer ataque que recibas esta jornada queda anulado.", short: "Anula 1", rarity: "rare", category: "utility", target: "none", weight: 7, maxPerPack: 1 },
+  { id: "ojeador", name: "Ojeador", description: "Mandas a alguien a la grada: ves qué cartas ha jugado un rival esta jornada.", short: "Ver cartas", rarity: "uncommon", category: "utility", target: "rival", weight: 10, maxPerPack: 1 },
+  { id: "filtracion", name: "Filtración", description: "Alguien se va de la lengua: ves quién es el capitán de un rival esta jornada.", short: "Ver capitán", rarity: "uncommon", category: "utility", target: "rival", weight: 10, maxPerPack: 1 },
   { id: "pelotazo", name: "Pelotazo", description: "Balón a la grada y a la cabeza: −5 puntos a un rival.", short: "−5", rarity: "uncommon", category: "attack", target: "rival", weight: 10, maxPerPack: 2, flatPoints: 5 },
 ];
 

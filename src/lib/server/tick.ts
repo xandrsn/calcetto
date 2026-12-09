@@ -328,9 +328,8 @@ async function resolveMain(db: DB, m: typeof S.matchdays.$inferSelect, rng: () =
     if (c.type === "retirada" && c.targetPlayerId && lg.get(c.userId)) {
       await db.insert(S.leagueRetired).values({ leagueId: lg.get(c.userId)!, playerId: c.targetPlayerId, byUser: c.userId, matchday: m.number }).onConflictDoNothing();
     }
-    if (c.type === "sub_extra" || c.type === "jeque") {
-      await db.update(S.users).set({ signingCards: sql`${S.users.signingCards} + 1` }).where(eq(S.users.id, c.userId));
-    }
+    const extra = c.type === "sub_extra" || c.type === "jeque" ? 1 : c.type === "mercado_invierno" ? 2 : 0;
+    if (extra) await db.update(S.users).set({ signingCards: sql`${S.users.signingCards} + ${extra}` }).where(eq(S.users.id, c.userId));
   }
   const closed = pending.length === 0;
   await db.update(S.matchdays).set({ resolvedAt: new Date(), closedAt: closed ? new Date() : null }).where(eq(S.matchdays.number, m.number));

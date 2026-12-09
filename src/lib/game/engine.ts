@@ -36,7 +36,7 @@ export type PlayedCard = {
 /** One player's line for the day. assists/conceded/minutes feed the conditional cards; missing = 0. */
 export type StatLine = { points: number | null; goals: number; assists?: number; conceded?: number; minutes?: number };
 
-export type CardOutcome = "applied" | "blocked:captain" | "blocked:limit" | "blocked:shield" | "blocked:retired";
+export type CardOutcome = "applied" | "blocked:captain" | "blocked:limit" | "blocked:shield" | "blocked:retired" | "blocked:appeal";
 
 /** Validate plays in time order: captain immunity, 3 attacks per victim. */
 export function validateCards(cards: PlayedCard[], lineups: Record<string, Lineup>) {
@@ -44,11 +44,20 @@ export function validateCards(cards: PlayedCard[], lineups: Record<string, Lineu
   const outcomes = new Map<number, CardOutcome>();
   const counts = new Map<string, number>();
   const valid: PlayedCard[] = [];
+  // Recurso al TAD: each one cancels the first attack its owner receives.
+  const appeals = new Map<string, number>();
+  for (const c of sorted) if (c.type === "recurso") appeals.set(c.userId, (appeals.get(c.userId) ?? 0) + 1);
   for (const c of sorted) {
     if (ATTACK_TYPES.has(c.type) && c.targetUserId) {
       const cap = lineups[c.targetUserId]?.captain;
       if (c.targetPlayerId && cap && c.targetPlayerId === cap) {
         outcomes.set(c.id, "blocked:captain");
+        continue;
+      }
+      const left = appeals.get(c.targetUserId) ?? 0;
+      if (left > 0) {
+        appeals.set(c.targetUserId, left - 1);
+        outcomes.set(c.id, "blocked:appeal");
         continue;
       }
       const n = counts.get(c.targetUserId) ?? 0;
@@ -325,7 +334,8 @@ export function resolveDay(input: {
   const ffp: Record<string, number> = {};
   if (f.chiringuito && input.users.length >= 2) {
     const pre = Object.fromEntries(
-      input.users.map((u) => [u, round2((input.squad[u] ?? 0) + card[u] + (input.bets[u] ?? 0))]),
+      // Cards only ever touch team points: the split ignores quiniela and bets.
+      input.users.map((u) => [u, round2((input.squad[u] ?? 0) + card[u])]),
     );
     const sorted = [...input.users].sort((a, b) => pre[b] - pre[a]);
     const n = sorted.length;

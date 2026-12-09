@@ -396,6 +396,37 @@ const MOTIFS: Record<string, M> = {
       <path {...S} stroke={RED} d="M50 40l3-5M42 40l-2-5M56 44l5-2" />
     </>
   ),
+  mercado_invierno: () => (
+    <>
+      <rect {...S} x="26" y="26" width="30" height="40" rx="3" transform="rotate(-8 41 46)" />
+      <rect {...S} x="58" y="22" width="30" height="40" rx="3" transform="rotate(7 73 42)" />
+      <path {...S} strokeWidth={1.8} d="M34 38h14M34 46h10M66 34h14M66 42h10" />
+      <path {...S} stroke={GOLD} d="M44 14l2 4 4 1-4 2-2 4-2-4-4-2 4-1zM86 66l1.5 3 3 1-3 1.5-1.5 3-1.5-3-3-1.5 3-1z" />
+    </>
+  ),
+  recurso: () => (
+    <>
+      <path {...S} d="M40 30l18-12 8 12-18 12zM50 36l-18 26" />
+      <path {...S} d="M70 66h28M74 66v-6h20v6" />
+      <path {...S} stroke={GOLD} d="M30 22l-4-4M36 16l-1-5" />
+    </>
+  ),
+  ojeador: () => (
+    <>
+      <circle {...S} cx="46" cy="42" r="10" />
+      <circle {...S} cx="74" cy="42" r="10" />
+      <path {...S} d="M56 42h8M36 40l-6-10M84 40l6-10" />
+      <circle cx="46" cy="42" r="3.5" fill={GOLD} />
+      <circle cx="74" cy="42" r="3.5" fill={GOLD} />
+    </>
+  ),
+  filtracion: () => (
+    <>
+      <path {...S} d="M28 30c0-6 6-10 14-10h20c8 0 14 4 14 10v8c0 6-6 10-14 10H52l-10 9v-9c-8 0-14-4-14-10z" />
+      <text x="52" y="39" textAnchor="middle" fontSize="12" fontWeight="800" fill={GOLD}>C</text>
+      <path {...S} strokeWidth={1.6} opacity={0.7} d="M84 46l8 4M86 56l9 1M84 64l7 6" />
+    </>
+  ),
 };
 
 /** The art window: a little pitch with the card's motif. */

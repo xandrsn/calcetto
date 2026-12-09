@@ -13,8 +13,8 @@ import { Mark } from "./shell";
  * epic = pearl foil + full holo, legendary = gold foil.
  */
 
-const RARITY_LABEL: Record<CardRarity, string> = { common: "Común", uncommon: "Poco común", rare: "Rara", epic: "Épica", legendary: "Legendaria" };
-const CATEGORY: Record<string, string> = { attack: "Ataque", defense: "Defensa", boost: "Mejora", utility: "Utilidad" };
+export const RARITY_LABEL: Record<CardRarity, string> = { common: "Común", uncommon: "Poco común", rare: "Rara", epic: "Épica", legendary: "Legendaria" };
+export const CATEGORY: Record<string, string> = { attack: "Ataque", defense: "Defensa", boost: "Mejora", utility: "Utilidad" };
 export const RARITY_RANK: Record<CardRarity, number> = { common: 0, uncommon: 1, rare: 2, epic: 3, legendary: 4 };
 
 const FRAME: Record<CardRarity, string> = {
@@ -155,7 +155,7 @@ export function TradingCard({ def, size = "sm", interactive = true, className, p
 
           {/* species strip */}
           <div className={clsx("mx-auto -mt-px rounded-b-[4px] text-center italic whitespace-nowrap shadow-[0_2px_4px_rgb(0_0_0/0.3)]", sm ? "px-1.5 py-[1px] text-[8.5px] w-[88%]" : "px-2 py-[2px] text-[10.5px] w-[86%]")} style={{ background: "linear-gradient(90deg, #a07a1a, #f0d98a 50%, #a07a1a)", color: "#2a2108" }}>
-            {sm ? `${CATEGORY[def.category]} · ${RARITY_LABEL[def.rarity]}` : `Carta de ${CATEGORY[def.category].toLowerCase()} · Nº ${num} · ${RARITY_LABEL[def.rarity]}`}
+{TARGET_LABEL[def.target]}
           </div>
 
           {/* effect box */}
@@ -171,14 +171,14 @@ export function TradingCard({ def, size = "sm", interactive = true, className, p
 
           {/* set line: target · rarity mark · number */}
           {sm ? (
-            <div className="mt-auto pt-1 flex items-center gap-1 text-[9.5px] text-[#f3f1e7]/55">
-              <span className="truncate">{TARGET_LABEL[def.target]}</span>
-              <span className="ml-auto shrink-0" style={{ color: GEM[def.rarity] }}>{RARITY_MARK[def.rarity]}</span>
+            <div className="mt-auto pt-1.5 flex items-center gap-1 text-[10px] font-semibold leading-none">
+              <span className="truncate" style={{ color: e.ink }}>{CATEGORY[def.category]}</span>
+              <span className="ml-auto shrink-0 whitespace-nowrap" style={{ color: GEM[def.rarity] }}>{RARITY_MARK[def.rarity]} {RARITY_LABEL[def.rarity]}</span>
             </div>
           ) : (
             <div className="mt-auto pt-2 border-t border-white/10 grid grid-cols-[1fr_auto] gap-x-2 text-[10.5px] text-[#f3f1e7]/55">
-              <span>Objetivo: <span className="text-[#f3f1e7]/80">{TARGET_LABEL[def.target]}</span></span>
-              <span className="text-right" style={{ color: GEM[def.rarity] }}>{RARITY_MARK[def.rarity]}</span>
+              <span className="font-semibold" style={{ color: e.ink }}>Tipo: {CATEGORY[def.category]}</span>
+              <span className="text-right font-semibold whitespace-nowrap" style={{ color: GEM[def.rarity] }}>{RARITY_MARK[def.rarity]} {RARITY_LABEL[def.rarity]}</span>
               <span>{photo?.credit ? `Foto: ${photo.credit.replace("Wikimedia Commons: ", "")}` : "Ilus. Pachanga"}</span>
               <span className="text-right tabular">{num}/{CARD_LIST.length}</span>
             </div>
